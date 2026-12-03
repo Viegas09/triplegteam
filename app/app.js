@@ -628,6 +628,41 @@
     pagina(staff() ? "inicio" : "inicio", html);
   }
 
+  function telaCheckin(arg) {
+    var ui = S.ui, un = ui.ciUnidade || (arg && unidade(arg).id) || S.perfil.academia;
+    var hojeISO = dataISO(), lista = aulasDoDia(un, DK[new Date().getDay()]);
+    var feitas = {};
+    S.presencas.forEach(function (p) { if (p.data === hojeISO && p.academia === un) feitas[chaveAula({ turma: p.turma, hora: p.hora })] = true; });
+    var abertas = lista.filter(function (a) { return (!SERVIDOR || janelaAberta(a)) && !feitas[chaveAula(a)]; });
+    if (!ui.ciSel || !lista.some(function (a) { return chaveAula(a) === ui.ciSel; })) ui.ciSel = abertas.length ? chaveAula(abertas[0]) : null;
+    var html = topo(nomeCurto(un) + " · hoje", "Check-<br>in", "/img/tatame-3.jpg");
+    if (ui.ciFeito) {
+      var r = resumo(S.presencas, S.perfil);
+      html += '<section class="secao max"><div class="cartao-vermelho">' + ico("check", 40, "#FFFFFF") +
+        '<h2 class="h">Presença confirmada. Oss!</h2><span>' + esc(ui.ciFeito) + "</span></div>" +
+        '<p style="margin:0">Você já soma <strong>' + r.desdeGrau + " aulas</strong> desde o último grau" + (r.sequencia > 1 ? " e <strong>" + r.sequencia + " semanas</strong> seguidas treinando" : "") + ". Bom treino!</p>" +
+        '<a class="btn contorno" href="#inicio">Voltar ao início</a></section>';
+      pagina(staff() ? "inicio" : "checkin", html);
+      return;
+    }
+    html += '<section class="secao max">' + abasUnidades(un, "ci-unidade") + "<strong>Em qual aula você está?</strong>";
+    if (!lista.length) {
+      html += '<p class="vazio">Hoje não tem aula nesta academia.</p>';
+    } else {
+      html += lista.map(function (a) {
+        var k = chaveAula(a), feita = feitas[k], aberta = !SERVIDOR || janelaAberta(a);
+        var sub = feita ? "presença já marcada ✓" : aberta ? "até " + a.fim : (agoraMin() < minutos(a.hora) ? "abre " + ANTES + " min antes" : "encerrada");
+        return '<button type="button" class="escolha" data-acao="ci-sel" data-v="' + esc(k) + '" aria-pressed="' + (ui.ciSel === k) + '"' + (feita || !aberta ? " disabled" : "") + '><span class="h">' + esc(a.hora) +
+          '</span><span style="display:flex;flex-direction:column;gap:2px"><strong>' + esc(a.turma) + '</strong><span class="suave" style="font-size:13px">' + esc(sub) + '</span></span><span class="marca" aria-hidden="true"></span></button>';
+      }).join("");
+      html += '<button type="button" class="btn" data-acao="ci-confirmar"' + (ui.ciSel ? "" : " disabled") + ">Confirmar presença</button>";
+      if (!SERVIDOR) html += '<p class="suave" style="font-size:13px;margin:0">No modo demonstração qualquer aula de hoje fica liberada. No app ligado, o check-in abre ' + ANTES + " min antes da aula e fecha " + DEPOIS + " min depois.</p>";
+    }
+    html += '<div class="erro" id="ci-erro" role="alert" hidden></div>';
+    html += '<div style="display:flex;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--fio);margin-top:4px">' + ico("qr", 36) + '<span class="suave" style="font-size:14px">Na academia, aponte a câmera para o QR code da entrada do tatame. Ele abre esta tela já na academia certa.</span></div></section>';
+    pagina(staff() ? "inicio" : "checkin", html);
+  }
+
   function telaEvolucao() {
     var p = S.perfil, r = resumo(S.presencas, p);
     var idx = ADULTO.indexOf(p.faixa);
