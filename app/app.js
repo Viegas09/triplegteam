@@ -511,7 +511,7 @@
   function telaInicio() {
     var p = S.perfil, r = resumo(S.presencas, p), prox = proximaAula(p.academia), feitoHoje = r.hoje.length > 0;
     var d = new Date(), tag = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()] + " " + pad(d.getDate()) + "." + pad(d.getMonth() + 1);
-    var html = topo(tag, "Oss,<br>" + esc(primeiroNome(p.nome)));
+    var html = topo(tag, "Oss, " + esc(primeiroNome(p.nome)));
     if (prox) {
       var acao = prox.hoje
         ? '<a class="bloco-aula-ci" href="#checkin">' + ico(feitoHoje ? "check" : "qr", 30, "#FFFFFF") + (feitoHoje ? "Outra aula" : "Check-in") + "</a>"
@@ -591,7 +591,7 @@
   }
   function telaPosicoes() {
     var profs = {}; BIB.videos.forEach(function (v) { profs[v.prof] = 1; });
-    var html = topo(BIB.videos.length + " vídeos · " + Object.keys(profs).length + " professores", "Posi-<br>ções", "/img/tatame-1.jpg");
+    var html = topo(BIB.videos.length + " vídeos · " + Object.keys(profs).length + " professores", "Posições", "/img/tatame-1.jpg");
     if (!bibliotecaAberta()) {
       html += secao("Chegando", '<p style="margin:0">A biblioteca de posições entra na fase 3: os professores gravam e sobem os vídeos pelo próprio app, organizados por faixa e por posição.</p>');
       pagina("posicoes", html); return;
@@ -692,7 +692,7 @@
     S.presencas.forEach(function (p) { if (p.data === hojeISO && p.academia === un) feitas[chaveAula({ turma: p.turma, hora: p.hora })] = p.status || "confirmada"; });
     var abertas = lista.filter(function (a) { return (!SERVIDOR || janelaAberta(a)) && feitas[chaveAula(a)] !== "confirmada"; });
     if (!ui.ciSel || !lista.some(function (a) { return chaveAula(a) === ui.ciSel; })) ui.ciSel = abertas.length ? chaveAula(abertas[0]) : null;
-    var html = topo(nomeCurto(un) + " · hoje", "Check-<br>in", "/img/tatame-3.jpg");
+    var html = topo(nomeCurto(un) + " · hoje", "Check-in", "/img/tatame-3.jpg");
     if (ui.ciFeito) {
       var r = resumo(S.presencas, S.perfil), ok = ui.ciFeito.status === "confirmada";
       html += '<section class="secao max"><div class="cartao-vermelho" style="' + (ok ? "" : "background:var(--fundo2)") + '">' + ico(ok ? "check" : "relogio", 40, "#FFFFFF") +
@@ -786,7 +786,7 @@
   function telaEvolucao() {
     var p = S.perfil, r = resumo(S.presencas, p);
     var idx = ADULTO.indexOf(p.faixa);
-    var html = topo(p.nome + (p.created_at ? " · desde " + dataCurta(p.created_at).slice(3) : ""), "Evo-<br>lução", "/img/triptico-disciplina.jpg");
+    var html = topo(p.nome + (p.created_at ? " · desde " + dataCurta(p.created_at).slice(3) : ""), "Evolução", "/img/triptico-disciplina.jpg");
     html += '<section class="secao max">' + faixaVisual(p) + '<h2 class="h" style="font-size:34px">' + esc(faixaTexto(p)) + "</h2>";
     if (idx >= 0) {
       html += '<div class="caminho">' + ADULTO.map(function (f, i) {
@@ -987,7 +987,7 @@
   /* ---------- ranking ---------- */
   function telaRanking() {
     var ui = S.ui, per = ui.rkPer || "mes", un = ui.rkUn || "todas";
-    var html = topo(per === "mes" ? "Check-ins de " + MESES[new Date().getMonth()] : "Check-ins de " + new Date().getFullYear(), "Ran-<br>king", "/img/familia-paulista-2026.jpg");
+    var html = topo(per === "mes" ? "Check-ins de " + MESES[new Date().getMonth()] : "Check-ins de " + new Date().getFullYear(), "Ranking", "/img/familia-paulista-2026.jpg");
     html += '<section class="max" style="margin-top:4px"><div class="abas" role="tablist"><button type="button" role="tab" data-acao="rk-per" data-v="mes" aria-selected="' + (per === "mes") + '">Do mês</button><button type="button" role="tab" data-acao="rk-per" data-v="ano" aria-selected="' + (per === "ano") + '">Do ano</button></div>' +
       '<div class="chips" style="padding:12px 20px 0">' + [["todas", "Todas"]].concat(D.unidades.map(function (u) { return [u.id, nomeCurto(u.id)]; })).map(function (x) {
         return '<button type="button" data-acao="rk-un" data-v="' + x[0] + '" aria-pressed="' + (x[0] === un) + '">' + esc(x[1]) + "</button>";
@@ -1043,7 +1043,7 @@
     tmPintar();
   }
   function telaCronometro() {
-    var html = topo("Tempo de rola", "Crono-<br>metro");
+    var html = topo("Tempo de rola", "Cronômetro");
     var op = function (acao, lista, atual, rot) { return '<div class="campo"><label>' + rot + '</label><div class="chips">' + lista.map(function (v) { return '<button type="button" data-acao="' + acao + '" data-v="' + v[0] + '" aria-pressed="' + (v[0] === atual) + '">' + v[1] + "</button>"; }).join("") + "</div></div>"; };
     html += '<section class="secao max"><div id="tm-caixa" style="padding:22px 16px;display:flex;flex-direction:column;align-items:center;gap:6px;background:#000;border:2px solid var(--fio)"><span id="tm-fase" class="kicker">Pronto</span><span id="tm-tempo" class="h" style="font-size:clamp(96px,32vw,150px);font-variant-numeric:tabular-nums">' + fmt(TM.resta) + "</span></div>" +
       '<div style="display:grid;grid-template-columns:2fr 1fr;gap:8px"><button type="button" class="btn" id="tm-play" data-acao="tm-play">Começar</button><button type="button" class="btn contorno" data-acao="tm-zerar">Zerar</button></div></section>';
@@ -1059,7 +1059,7 @@
   /* ---------- avisos ---------- */
   function telaAvisos() {
     try { localStorage.setItem("tg_avisos_visto", new Date().toISOString()); } catch (e) {}
-    var html = topo("Da TripleG para você", "Avi-<br>sos");
+    var html = topo("Da TripleG para você", "Avisos");
     if (staff()) {
       html += secao("Novo aviso", '<form class="form" data-form="aviso"><div class="campo"><label for="av-t">Título</label><input id="av-t" name="titulo" maxlength="80" required></div>' +
         '<div class="campo"><label for="av-x">Mensagem</label><textarea id="av-x" name="texto" rows="3" maxlength="500" style="padding:12px 14px;min-height:96px"></textarea></div>' +
@@ -1095,7 +1095,7 @@
   /* ---------- mensalidades (professor) ---------- */
   function telaFinanceiro() {
     var ui = S.ui, comp = ui.fiComp || compAtual(), aba = ui.fiAba || "abertas";
-    var html = topo("As 3 academias", "Mensali-<br>dades");
+    var html = topo("As 3 academias", "Mensalidades");
     html += '<section class="secao max"><div style="display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center"><button type="button" class="mini" data-acao="fi-mes" data-v="-1" aria-label="Mês anterior">←</button><strong class="h" style="font-size:30px;text-align:center">' + esc(nomeComp(comp)) + '</strong><button type="button" class="mini" data-acao="fi-mes" data-v="1" aria-label="Próximo mês">→</button></div></section>' +
       '<section class="secao max" id="fi-corpo" style="padding-bottom:20px"><p class="vazio">Carregando…</p></section>';
     pagina("inicio", html);
@@ -1126,7 +1126,7 @@
   }
   function telaEntrar() {
     var demo = SERVIDOR ? "" : '<p class="suave" style="font-size:14px;margin:0">Para testar: <strong>lucas@tripleg.demo</strong> (aluno) ou <strong>giba@tripleg.demo</strong> (professor), senha <strong>tripleg</strong>. Ou crie uma conta.</p>';
-    $app.innerHTML = entradaHTML("Bem-vindo<br>à TripleG",
+    $app.innerHTML = entradaHTML("Bem-vindo à TripleG",
       '<form class="form" data-form="entrar" novalidate>' + demo +
       '<div class="campo"><label for="e-email">E-mail</label><input id="e-email" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" required></div>' +
       '<div class="campo"><label for="e-senha">Senha</label><input id="e-senha" name="senha" type="password" autocomplete="current-password" required></div>' +
@@ -1135,7 +1135,7 @@
       '<p class="suave" style="font-size:13px;margin:6px 0 0">Você só digita a senha uma vez. Depois o app entra sozinho neste celular.</p>' + blocoInstalar());
   }
   function telaCriar() {
-    $app.innerHTML = entradaHTML("Criar<br>sua conta",
+    $app.innerHTML = entradaHTML("Criar sua conta",
       '<form class="form" data-form="criar" novalidate>' +
       '<div class="campo"><label for="n-nome">Nome completo</label><input id="n-nome" name="nome" autocomplete="name" required></div>' +
       '<div class="campo"><label for="n-tel">WhatsApp</label><input id="n-tel" name="telefone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000" required></div>' +
@@ -1149,26 +1149,40 @@
       '<a class="link" href="#entrar" style="margin-top:8px">Já tenho conta: entrar</a>');
   }
   function telaEsqueci() {
-    $app.innerHTML = entradaHTML("Nova<br>senha",
+    $app.innerHTML = entradaHTML("Nova senha",
       '<form class="form" data-form="esqueci" novalidate><p style="margin:0">Digite o e-mail da sua conta. Enviamos um link para você criar uma senha nova.</p>' +
       '<div class="campo"><label for="r-email">E-mail</label><input id="r-email" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" required></div>' +
       '<p class="erro" role="alert" hidden></p><p class="ok" role="status" hidden></p><button class="btn" type="submit">Enviar link</button></form><a class="link" href="#entrar" style="margin-top:8px">Voltar para entrar</a>');
   }
   function telaNovaSenha() {
-    $app.innerHTML = entradaHTML("Crie a<br>senha nova",
+    $app.innerHTML = entradaHTML("Crie a senha nova",
       '<form class="form" data-form="nova-senha" novalidate>' +
       '<div class="campo"><label for="s1">Senha nova</label><input id="s1" name="senha" type="password" autocomplete="new-password" minlength="6" required></div>' +
       '<div class="campo"><label for="s2">Repita a senha</label><input id="s2" name="senha2" type="password" autocomplete="new-password" minlength="6" required></div>' +
       '<p class="erro" role="alert" hidden></p><button class="btn" type="submit">Salvar e entrar</button></form>');
   }
   function telaPendente() {
-    $app.innerHTML = entradaHTML("Quase<br>lá, " + esc(primeiroNome(S.perfil.nome)),
+    $app.innerHTML = entradaHTML("Quase lá, " + esc(primeiroNome(S.perfil.nome)),
       (S.perfil.status === "inativo"
         ? '<p style="margin:0 0 14px">Seu acesso está desativado. Fale com a sua academia.</p>'
         : '<p style="margin:0 0 14px">Seu cadastro chegou na TripleG. Assim que um professor liberar, o app abre direto no seu início.</p>') +
       '<div class="form"><button type="button" class="btn" data-acao="recarregar">Já fui liberado, verificar</button><button type="button" class="btn contorno" data-acao="sair">Sair</button></div>' + blocoInstalar());
   }
 
+
+
+  /* títulos sempre em uma linha: diminui a letra até caber */
+  function ajustaTitulos() {
+    var hs = document.querySelectorAll(".topo h1, .entrada-topo h1");
+    for (var i = 0; i < hs.length; i++) {
+      var h = hs[i]; h.style.fontSize = "";
+      var w = h.clientWidth, s = h.scrollWidth;
+      if (w && s > w) { var fs = parseFloat(getComputedStyle(h).fontSize); h.style.fontSize = Math.floor(fs * w / s * 0.98) + "px"; }
+    }
+  }
+  new MutationObserver(ajustaTitulos).observe($app, { childList: true });
+  window.addEventListener("resize", ajustaTitulos);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajustaTitulos);
 
   /* ================= tutorial ================= */
   var TUT_ALUNO = [
