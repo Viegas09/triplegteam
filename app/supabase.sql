@@ -342,6 +342,21 @@ $$;
 grant execute on function public.quem_vai(text, date) to authenticated;
 
 -- =========================================================
+-- 11. FUNÇÕES SÓ PARA QUEM ESTÁ LOGADO (ninguém de fora chama)
+-- =========================================================
+revoke execute on function public.is_staff(), public.is_ativo(), public.is_admin(), public.novo_usuario(),
+  public.definir_status(uuid, text), public.graduar_aluno(uuid, text, int), public.definir_papel(uuid, text),
+  public.definir_meta(uuid, int), public.ranking(date, text), public.gerar_mensalidades(text),
+  public.fazer_checkin(text, text, text, text), public.aprovar_presenca(bigint, boolean),
+  public.token_qr(text), public.trocar_token_qr(text), public.quem_vai(text, date) from public, anon;
+revoke execute on function public.novo_usuario() from authenticated;
+grant execute on function public.is_staff(), public.is_ativo(), public.is_admin(),
+  public.definir_status(uuid, text), public.graduar_aluno(uuid, text, int), public.definir_papel(uuid, text),
+  public.definir_meta(uuid, int), public.ranking(date, text), public.gerar_mensalidades(text),
+  public.fazer_checkin(text, text, text, text), public.aprovar_presenca(bigint, boolean),
+  public.token_qr(text), public.trocar_token_qr(text), public.quem_vai(text, date) to authenticated;
+
+-- =========================================================
 -- 7. PRIMEIRO ADMINISTRADOR (rode depois que o Giba criar a conta no app)
 -- Troque o e-mail e rode só estas duas linhas:
 --

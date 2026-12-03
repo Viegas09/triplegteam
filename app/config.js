@@ -11,8 +11,8 @@
    ========================================================= */
 
 window.TRIPLEG_APP = {
-  supabaseUrl: "",
-  supabaseKey: "",
+  supabaseUrl: "https://lwzdkfbcvxmikwjfizoz.supabase.co",
+  supabaseKey: "sb_publishable_famn34g9UPVFLIssALRGVg_QrehEHvq",
 
   /* Check-in liberado de quantos minutos antes do início da aula
      até quantos minutos depois do fim. */
