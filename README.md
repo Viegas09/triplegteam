@@ -6,7 +6,7 @@ Site estático (HTML, CSS e JavaScript). Não precisa de build.
 1. Crie uma conta em vercel.com.
 2. Clique em "Add New" > "Project" e arraste esta pasta (ou importe de um repositório do GitHub).
 3. Framework: "Other". Não precisa configurar build.
-4. Dê ao projeto o nome `tripleg-team`. O site fica em https://tripleg-team.vercel.app
+4. Deixe o nome do projeto como `triplegteam` (o padrão, igual ao repositório). O site fica em https://triplegteam.vercel.app
    - Se usar outro nome ou um domínio próprio, troque o endereço nas 3 linhas
      de "prévia do link" no topo do index.html (canonical, og:url e og:image).
 
