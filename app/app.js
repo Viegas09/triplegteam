@@ -334,7 +334,7 @@
   function telaInicio() {
     var p = S.perfil, r = resumo(S.presencas, p), prox = proximaAula(p.academia), feitoHoje = r.hoje.length > 0;
     var d = new Date(), tag = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()] + " " + pad(d.getDate()) + "." + pad(d.getMonth() + 1);
-    var html = topo(tag, "Oss,<br>" + esc(primeiroNome(p.nome)), staff() ? "/img/familia-paulista-2026.jpg" : FOTO_ACADEMIA[p.academia]);
+    var html = topo(tag, "Oss,<br>" + esc(primeiroNome(p.nome)));
     if (prox) {
       var acao = prox.hoje
         ? '<a class="bloco-aula-ci" href="#checkin">' + ico(feitoHoje ? "check" : "qr", 30, "#FFFFFF") + (feitoHoje ? "Outra aula" : "Check-in") + "</a>"
