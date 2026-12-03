@@ -1121,12 +1121,12 @@
 
   /* ---------- entrada, cadastro, senha ---------- */
   function entradaHTML(titulo, corpo) {
-    return '<div class="entrada">' + (SERVIDOR ? "" : avisoDemo()) + '<div class="entrada-topo"><img class="topo-foto" src="/img/hero-guilherme.jpg" alt=""><img class="logo" src="/img/logo-branco.svg" alt="TripleG Team">' +
-      '<div class="max" style="display:flex;flex-direction:column;gap:12px"><h1 class="h">' + titulo + '</h1></div></div><div class="entrada-corpo"><div class="max">' + corpo + "</div></div></div>";
+    return '<div class="entrada">' + (SERVIDOR ? "" : avisoDemo()) + '<div class="entrada-topo"><img class="logo" src="/img/logo-branco.svg" alt="TripleG Team">' +
+      '<div class="max"><h1 class="h">' + titulo + '</h1></div></div><div class="entrada-corpo"><div class="max">' + corpo + "</div></div></div>";
   }
   function telaEntrar() {
     var demo = SERVIDOR ? "" : '<p class="suave" style="font-size:14px;margin:0">Para testar: <strong>lucas@tripleg.demo</strong> (aluno) ou <strong>giba@tripleg.demo</strong> (professor), senha <strong>tripleg</strong>. Ou crie uma conta.</p>';
-    $app.innerHTML = entradaHTML("Bem-vindo<br>ao tatame",
+    $app.innerHTML = entradaHTML("Bem-vindo<br>à TripleG",
       '<form class="form" data-form="entrar" novalidate>' + demo +
       '<div class="campo"><label for="e-email">E-mail</label><input id="e-email" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" required></div>' +
       '<div class="campo"><label for="e-senha">Senha</label><input id="e-senha" name="senha" type="password" autocomplete="current-password" required></div>' +

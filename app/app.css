@@ -247,12 +247,10 @@ a { color: inherit; }
 
 /* entrada (login) */
 .entrada { min-height: 100dvh; background: var(--fundo); color: var(--texto); display: flex; flex-direction: column; }
-.entrada-topo { position: relative; overflow: hidden; min-height: 300px; padding: calc(var(--topo) + 40px) 24px 22px; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; }
-.entrada-topo > * { position: relative; z-index: 1; }
-.entrada-topo .topo-foto { position: absolute; z-index: 0; opacity: .8; }
-.entrada-topo::after { content: ""; position: absolute; inset: 0; z-index: 0; background: linear-gradient(180deg, rgba(11,11,12,.55) 0%, rgba(11,11,12,.1) 40%, var(--fundo) 100%); }
-.entrada-topo img.logo { width: 46px; height: 53px; position: absolute; top: calc(var(--topo) + 32px); left: 24px; z-index: 1; }
-.entrada-topo h1 { font-size: clamp(64px, 20vw, 92px); }
+.entrada-topo { position: relative; padding: calc(var(--topo) + 48px) 24px 26px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 22px; background: radial-gradient(120% 80% at 50% 0%, rgba(225,37,27,.14) 0%, rgba(11,11,12,0) 60%); }
+.entrada-topo .max { width: 100%; }
+.entrada-topo img.logo { width: 92px; height: 106px; }
+.entrada-topo h1 { font-size: clamp(52px, 15vw, 80px); text-align: center; line-height: 1; }
 .entrada-corpo { flex: 1; padding: 18px 24px calc(30px + var(--base)); }
 .instalar { border-top: 1px solid var(--fio); margin-top: 22px; padding-top: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--suave); }
 .instalar strong { color: var(--texto); }
