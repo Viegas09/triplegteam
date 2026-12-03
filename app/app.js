@@ -78,6 +78,10 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
     check: '<path d="M4 12l5 5L20 6"/>',
     play: '<rect x="3" y="4" width="18" height="16"/><path d="M10 9l5 3-5 3z"/>',
+    trofeu: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a2 2 0 0 0 3 4M16 6h3a2 2 0 0 1-3 4M12 13v4M8 21h8M9 17h6"/>',
+    relogio: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
+    sino: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    money: '<rect x="2" y="6" width="20" height="12"/><circle cx="12" cy="12" r="3"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
     tri: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 21c0-3.5 3-5.5 7-5.5s7 2 7 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 15.5c2.5.5 4 2.5 4 5.5"/>'
@@ -148,8 +152,8 @@
     /* ================= dados: modo demonstração (só neste celular) ================= */
     var CHAVE = "tg_demo_v1";
     var carregar = function () {
-      try { var db = JSON.parse(localStorage.getItem(CHAVE)); if (db && db.profiles) return db; } catch (e) {}
-      return semente();
+      try { var db = JSON.parse(localStorage.getItem(CHAVE)); if (db && db.profiles) return completa(db); } catch (e) {}
+      return completa(semente());
     };
     var guardar = function (db) { try { localStorage.setItem(CHAVE, JSON.stringify(db)); } catch (e) {} };
     var semente = function () {
@@ -187,6 +191,37 @@
         ["a3", "a4", "a5"].forEach(function (id) { db.presencas.push({ id: db.seq++, aluno_id: id, academia: "itapecerica", turma: a0.turma, hora: a0.hora, data: dataISO(hoje), created_at: hoje.toISOString(), marcado_por: null }); });
       }
       guardar(db);
+      return db;
+    };
+    /* partes novas do modo demonstração: metas, agendamentos, mensalidades, avisos */
+    var completa = function (db) {
+      var mudou = false, hoje = new Date();
+      if (!db.config) {
+        var metas = {};
+        ["branca", "azul", "roxa", "marrom"].forEach(function (f) { for (var g = 0; g <= 4; g++) metas[f + "-" + g] = f === "branca" ? 30 : 60; });
+        ["cinza", "amarela", "laranja", "verde"].forEach(function (f) { for (var g = 0; g <= 4; g++) metas[f + "-" + g] = 20; });
+        db.config = { metas: metas, mensalidade: { valor: 150, dia: 10 } }; mudou = true;
+      }
+      if (!db.agendamentos) { db.agendamentos = []; mudou = true; }
+      if (!db.avisos) {
+        db.avisos = [
+          { id: db.seq++, titulo: "Sábado tem aula grátis para crianças", texto: "Traga um filho, sobrinho ou vizinho para conhecer o jiu-jitsu.", academia: null, created_at: new Date(hoje - 2 * 864e5).toISOString() },
+          { id: db.seq++, titulo: "Graduação de fim de ano", texto: "Fique de olho: a data sai aqui no app.", academia: "itapecerica", created_at: new Date(hoje - 5 * 864e5).toISOString() }
+        ]; mudou = true;
+      }
+      if (!db.mensalidades) {
+        db.mensalidades = [];
+        db.profiles.forEach(function (p) {
+          if (p.status !== "ativo" || p.papel !== "aluno") return;
+          for (var m = -2; m <= 0; m++) {
+            var d = new Date(hoje.getFullYear(), hoje.getMonth() + m, 10), comp = dataISO(d).slice(0, 7);
+            var pago = m < 0 && !(p.id === "a4" && m === -1);
+            db.mensalidades.push({ id: db.seq++, aluno_id: p.id, competencia: comp, valor: 150, vencimento: dataISO(d), pago_em: pago ? dataISO(new Date(d.getFullYear(), d.getMonth(), 8)) : null });
+          }
+        });
+        mudou = true;
+      }
+      if (mudou) guardar(db);
       return db;
     };
     var acha = function (db, id) { for (var i = 0; i < db.profiles.length; i++) if (db.profiles[i].id === id) return db.profiles[i]; return null; };
@@ -242,6 +277,83 @@
     };
   }
 
+  /* ================= dados novos: metas, ranking, agenda, mensalidades, avisos ================= */
+  function contarRanking(rows, desde, unidadeId, perfis) {
+    var cont = {};
+    rows.forEach(function (x) { if (x.data >= desde && (!unidadeId || x.academia === unidadeId)) cont[x.aluno_id] = (cont[x.aluno_id] || 0) + 1; });
+    return Object.keys(cont).map(function (id) { var p = perfis[id] || {}; return { aluno_id: id, nome: p.nome || "", faixa: p.faixa || "branca", grau: p.grau || 0, academia: p.academia, total: cont[id] }; })
+      .sort(function (a, b) { return b.total - a.total || a.nome.localeCompare(b.nome); });
+  }
+  if (SERVIDOR) {
+    var sbx = sb;
+    Object.assign(API, {
+      config: function () { return sbx.from("config").select("*").then(ok).then(function (rows) { var c = {}; rows.forEach(function (r) { c[r.chave] = r.valor; }); return c; }); },
+      salvarConfig: function (chave, valor) { return sbx.from("config").upsert({ chave: chave, valor: valor }).then(ok); },
+      definirMeta: function (id, aulas) { return sbx.rpc("definir_meta", { aluno: id, aulas: aulas }).then(ok); },
+      ranking: function (desde, unidadeId) { return sbx.rpc("ranking", { desde: desde, unidade: unidadeId || null }).then(ok); },
+      meusAgendamentos: function (uid) { return sbx.from("agendamentos").select("*").eq("aluno_id", uid).gte("data", dataISO()).then(ok); },
+      agendar: function (uid, a, data) { return sbx.from("agendamentos").insert({ aluno_id: uid, academia: a.unidade, turma: a.turma, hora: a.hora, data: data }).then(ok); },
+      desagendar: function (uid, a, data) { return sbx.from("agendamentos").delete().eq("aluno_id", uid).eq("academia", a.unidade).eq("turma", a.turma).eq("hora", a.hora).eq("data", data).then(ok); },
+      agendados: function (a, data) {
+        return sbx.from("agendamentos").select("aluno_id, aluno:profiles!agendamentos_aluno_id_fkey(nome, faixa)").eq("academia", a.unidade).eq("turma", a.turma).eq("hora", a.hora).eq("data", data).then(ok)
+          .then(function (r) { return r.map(function (x) { return { aluno_id: x.aluno_id, nome: x.aluno ? x.aluno.nome : "", faixa: x.aluno ? x.aluno.faixa : "branca" }; }); });
+      },
+      minhasMensalidades: function (uid) { return sbx.from("mensalidades").select("*").eq("aluno_id", uid).order("vencimento", { ascending: false }).then(ok); },
+      mensalidadesDoMes: function (comp) {
+        return sbx.from("mensalidades").select("*, aluno:profiles!mensalidades_aluno_id_fkey(nome, telefone, academia)").eq("competencia", comp).order("vencimento").then(ok)
+          .then(function (r) { return r.map(function (x) { var a = x.aluno || {}; x.nome = a.nome; x.telefone = a.telefone; x.academia = a.academia; return x; }); });
+      },
+      gerarMensalidades: function (comp) { return sbx.rpc("gerar_mensalidades", { comp: comp }).then(ok); },
+      darBaixa: function (id, pago) { return sbx.from("mensalidades").update({ pago_em: pago ? dataISO() : null }).eq("id", id).then(ok); },
+      avisos: function () { return sbx.from("avisos").select("*").order("created_at", { ascending: false }).limit(50).then(ok); },
+      publicarAviso: function (d) { return sbx.from("avisos").insert({ titulo: d.titulo, texto: d.texto, academia: d.academia || null }).then(ok); },
+      apagarAviso: function (id) { return sbx.from("avisos").delete().eq("id", id).then(ok); }
+    });
+  } else {
+    var perfisMapa = function (db) { var m = {}; db.profiles.forEach(function (p) { m[p.id] = p; }); return m; };
+    Object.assign(API, {
+      config: function () { return espera(JSON.parse(JSON.stringify(carregar().config))); },
+      salvarConfig: function (chave, valor) { var db = carregar(); db.config[chave] = valor; guardar(db); return espera(true); },
+      definirMeta: function (id, aulas) { var db = carregar(), p = acha(db, id); p.meta_aulas = aulas == null || aulas === "" ? null : +aulas; guardar(db); return espera(true); },
+      ranking: function (desde, unidadeId) { var db = carregar(); return espera(contarRanking(db.presencas, desde, unidadeId, perfisMapa(db))); },
+      meusAgendamentos: function (uid) { var h = dataISO(); return espera(carregar().agendamentos.filter(function (x) { return x.aluno_id === uid && x.data >= h; })); },
+      agendar: function (uid, a, data) {
+        var db = carregar();
+        if (db.agendamentos.some(function (x) { return x.aluno_id === uid && x.data === data && x.turma === a.turma && x.hora === a.hora && x.academia === a.unidade; })) return espera(true);
+        db.agendamentos.push({ id: db.seq++, aluno_id: uid, academia: a.unidade, turma: a.turma, hora: a.hora, data: data }); guardar(db); return espera(true);
+      },
+      desagendar: function (uid, a, data) {
+        var db = carregar();
+        db.agendamentos = db.agendamentos.filter(function (x) { return !(x.aluno_id === uid && x.data === data && x.turma === a.turma && x.hora === a.hora && x.academia === a.unidade); });
+        guardar(db); return espera(true);
+      },
+      agendados: function (a, data) {
+        var db = carregar();
+        return espera(db.agendamentos.filter(function (x) { return x.academia === a.unidade && x.data === data && x.turma === a.turma && x.hora === a.hora; })
+          .map(function (x) { var p = acha(db, x.aluno_id) || {}; return { aluno_id: x.aluno_id, nome: p.nome, faixa: p.faixa }; }));
+      },
+      minhasMensalidades: function (uid) { return espera(carregar().mensalidades.filter(function (x) { return x.aluno_id === uid; }).sort(function (a, b) { return a.vencimento < b.vencimento ? 1 : -1; })); },
+      mensalidadesDoMes: function (comp) {
+        var db = carregar();
+        return espera(db.mensalidades.filter(function (x) { return x.competencia === comp; }).map(function (x) { var p = acha(db, x.aluno_id) || {}; var c = JSON.parse(JSON.stringify(x)); c.nome = p.nome; c.telefone = p.telefone; c.academia = p.academia; return c; })
+          .sort(function (a, b) { return (a.nome || "").localeCompare(b.nome || ""); }));
+      },
+      gerarMensalidades: function (comp) {
+        var db = carregar(), cfg = db.config.mensalidade || { valor: 150, dia: 10 }, n = 0;
+        db.profiles.forEach(function (p) {
+          if (p.status !== "ativo" || p.papel !== "aluno") return;
+          if (db.mensalidades.some(function (x) { return x.aluno_id === p.id && x.competencia === comp; })) return;
+          db.mensalidades.push({ id: db.seq++, aluno_id: p.id, competencia: comp, valor: cfg.valor, vencimento: comp + "-" + pad(cfg.dia), pago_em: null }); n++;
+        });
+        guardar(db); return espera(n);
+      },
+      darBaixa: function (id, pago) { var db = carregar(); db.mensalidades.forEach(function (x) { if (x.id === id) x.pago_em = pago ? dataISO() : null; }); guardar(db); return espera(true); },
+      avisos: function () { return espera(carregar().avisos.slice().sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; })); },
+      publicarAviso: function (d) { var db = carregar(); db.avisos.push({ id: db.seq++, titulo: d.titulo, texto: d.texto, academia: d.academia || null, created_at: new Date().toISOString() }); guardar(db); return espera(true); },
+      apagarAviso: function (id) { var db = carregar(); db.avisos = db.avisos.filter(function (x) { return x.id !== id; }); guardar(db); return espera(true); }
+    });
+  }
+
   /* ================= estado ================= */
   var S = { sessao: null, perfil: null, presencas: [], recuperando: false, ui: {}, depoisDoLogin: null };
   function staff() { return S.perfil && (S.perfil.papel === "professor" || S.perfil.papel === "admin") && S.perfil.status === "ativo"; }
@@ -250,7 +362,13 @@
     return API.sessao().then(function (s) {
       S.sessao = s;
       if (!s) { S.perfil = null; S.presencas = []; return; }
-      return Promise.all([API.perfil(s.uid), API.presencas(s.uid)]).then(function (r) { S.perfil = r[0]; S.presencas = r[1] || []; });
+      return Promise.all([API.perfil(s.uid), API.presencas(s.uid)]).then(function (r) {
+        S.perfil = r[0]; S.presencas = r[1] || [];
+        if (S.perfil.status !== "ativo") return;
+        return Promise.all([API.config().catch(function () { return {}; }), API.meusAgendamentos(s.uid).catch(function () { return []; }),
+          API.minhasMensalidades(s.uid).catch(function () { return []; }), API.avisos().catch(function () { return []; })])
+          .then(function (x) { S.config = x[0] || {}; S.agend = x[1] || []; S.mens = x[2] || []; S.avisos = x[3] || []; });
+      });
     });
   }
 
@@ -287,6 +405,31 @@
   function pagina(atual, html) {
     $app.innerHTML = avisoDemo() + '<div class="conteudo">' + html + "</div>" + menu(atual);
     window.scrollTo(0, 0);
+  }
+
+  /* ---------- metas de graduação ---------- */
+  function metaPadrao(faixa, grau) { var m = (S.config && S.config.metas) || {}; var v = m[faixa + "-" + (grau || 0)]; return v ? +v : null; }
+  function metaDe(p) { return p.meta_aulas != null && p.meta_aulas !== "" ? +p.meta_aulas : metaPadrao(p.faixa, p.grau); }
+  function proximoGrau(p) { return (p.grau || 0) < 4 ? ((p.grau || 0) + 1) + "º grau" : "próxima faixa"; }
+  function brl(v) { return "R$ " + Number(v || 0).toFixed(2).replace(".", ","); }
+  function compAtual(d) { d = d || new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1); }
+  function nomeComp(comp) { var p = comp.split("-"); return MESES[+p[1] - 1] + (+p[0] !== new Date().getFullYear() ? " de " + p[0] : ""); }
+  function statusMens(m) { if (m.pago_em) return "paga"; return m.vencimento < dataISO() ? "atrasada" : "aberta"; }
+  function avisosParaMim() { var a = S.perfil ? S.perfil.academia : null; return (S.avisos || []).filter(function (x) { return staff() || !x.academia || x.academia === a; }); }
+  function avisosNovos() { var v = ""; try { v = localStorage.getItem("tg_avisos_visto") || ""; } catch (e) {} return avisosParaMim().filter(function (x) { return x.created_at > v; }).length; }
+  function zapLink(tel, msg) { var d = String(tel || "").replace(/\D/g, ""); if (!d) return ""; if (d.length <= 11) d = "55" + d; return "https://wa.me/" + d + "?text=" + encodeURIComponent(msg); }
+
+  /* Pix copia e cola (BR Code estático) a partir da chave em config.js */
+  function pixPayload(valor, txid) {
+    var px = C.pix || {}; if (!px.chave) return "";
+    var f = function (id, v) { v = String(v); return id + pad(v.length) + v; };
+    var semAcento = function (t, n) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().slice(0, n); };
+    var p = f("00", "01") + f("26", f("00", "br.gov.bcb.pix") + f("01", px.chave)) + f("52", "0000") + f("53", "986") +
+      (valor ? f("54", Number(valor).toFixed(2)) : "") + f("58", "BR") + f("59", semAcento(px.nome || "TRIPLEG TEAM", 25)) + f("60", semAcento(px.cidade || "ITAPECERICA", 15)) +
+      f("62", f("05", (txid || "***").replace(/[^A-Za-z0-9]/g, "").slice(0, 25) || "***")) + "6304";
+    var crc = 0xFFFF;
+    for (var i = 0; i < p.length; i++) { crc ^= p.charCodeAt(i) << 8; for (var j = 0; j < 8; j++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF; }
+    return p + ("000" + crc.toString(16).toUpperCase()).slice(-4);
   }
 
   /* ---------- números do aluno ---------- */
@@ -345,22 +488,37 @@
         (feitoHoje ? '<span style="font-size:13px;font-weight:700">' + ico("check", 14, "#FFFFFF") + " Presença de hoje: " + esc(r.hoje[0].turma) + " " + esc(r.hoje[0].hora) + "</span>" : "") +
         "</div>" + acao + "</div></section>";
     }
-    html += '<section class="max" style="margin-top:18px"><div class="dupla"><div><span class="h">' + r.desdeGrau + '</span><span>aulas desde o último grau</span></div>' +
+    var meta = metaDe(p);
+    var celula1 = meta
+      ? '<div><span class="h">' + r.desdeGrau + '<span style="font-size:26px;color:var(--suave)">/' + meta + '</span></span><span>' + (r.desdeGrau >= meta ? "meta batida para o " : "aulas para o ") + proximoGrau(p) + "</span></div>"
+      : '<div><span class="h">' + r.desdeGrau + '</span><span>aulas desde o último grau</span></div>';
+    var mAberta = (S.mens || []).filter(function (m) { return !m.pago_em; }).sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; })[0];
+    if (mAberta && !staff()) {
+      var atrasada = statusMens(mAberta) === "atrasada";
+      html += '<section class="max" style="padding:12px 20px 0"><a class="item" href="#conta" style="border:2px solid ' + (atrasada ? "var(--vermelho)" : "var(--fio)") + ';padding:12px 14px"><div><span class="t">Mensalidade de ' + esc(nomeComp(mAberta.competencia)) + '</span><span class="s">' +
+        (atrasada ? "Venceu em " : "Vence em ") + dataCurta(mAberta.vencimento).slice(0, 5) + " · " + brl(mAberta.valor) + '</span></div><strong class="' + (atrasada ? "alerta" : "") + '">Pagar →</strong></a></section>';
+    }
+    html += '<section class="max" style="margin-top:18px"><div class="dupla">' + celula1 +
       '<div><span class="h">' + pad(r.sequencia) + "</span><span>" + (r.sequencia === 1 ? "semana seguida" : "semanas seguidas") + "</span></div></div>" +
-      '<div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">' + faixaVisual(p) +
+      '<div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">' + (meta ? '<div class="barra" aria-hidden="true"><div style="width:' + Math.min(100, Math.round(r.desdeGrau * 100 / meta)) + '%"></div></div>' : "") + faixaVisual(p) +
       '<div style="display:flex;justify-content:space-between;align-items:center"><strong style="font-size:14px">' + esc(faixaTexto(p)) + '</strong><a class="link" href="#evolucao" style="min-height:36px;font-size:14px">Evolução →</a></div></div></section>';
     var est = estudeHoje();
     if (est) {
       html += '<section class="secao max"><a class="estude" href="#video/' + esc(est.id) + '"><div class="pos-img"><img src="' + esc(est.foto) + '" alt=""><span class="play">' + ico("tri", 12, "#FFFFFF") + "</span></div>" +
         '<div style="display:flex;flex-direction:column;gap:3px"><span class="kicker alerta">Estude hoje · ' + esc(est.dur) + '</span><strong style="font-size:17px">' + esc(est.titulo) + '</strong><span class="suave" style="font-size:13px">Prof. ' + esc(est.prof) + " · faixa " + esc(est.faixa) + "</span></div></a></section>";
     }
+    var novos = avisosNovos();
+    html += '<section class="secao max"><div class="atalhos">' +
+      [["agenda", "cal", "Agenda", ""], ["ranking", "trofeu", "Ranking", ""], ["cronometro", "relogio", "Cronômetro", ""], ["avisos", "sino", "Avisos", novos ? String(novos) : ""]]
+        .map(function (a) { return '<a href="#' + a[0] + '">' + ico(a[1], 26) + "<span>" + a[2] + "</span>" + (a[3] ? '<b class="conta-bola">' + a[3] + "</b>" : "") + "</a>"; }).join("") + "</div></section>";
     html += secao("Sua semana",
       '<div class="semana">' + r.semana.map(function (x) { return "<div><span class=\"" + (x.on ? "on " : "") + (x.hoje ? "hoje" : "") + '"></span>' + x.l + "</div>"; }).join("") + "</div>" +
-      '<p style="margin:0"><strong>' + r.nestaSemana + (r.nestaSemana === 1 ? " treino" : " treinos") + "</strong> esta semana</p>" +
-      '<a class="link" href="#agenda">Agenda da semana →</a>');
+      '<p style="margin:0"><strong>' + r.nestaSemana + (r.nestaSemana === 1 ? " treino" : " treinos") + "</strong> esta semana</p>");
     if (staff()) {
       html += secao("Professor", '<div class="lista"><a class="item" href="#chamada"><div><span class="t">Chamada de hoje</span><span class="s">Quem marcou presença em cada aula</span></div><span aria-hidden="true">→</span></a>' +
-        '<a class="item" href="#alunos"><div><span class="t">Alunos</span><span class="s">Liberar cadastros e graduar</span></div><span aria-hidden="true">→</span></a></div>');
+        '<a class="item" href="#alunos"><div><span class="t">Alunos</span><span class="s">Liberar cadastros, graduar e definir metas</span></div><span aria-hidden="true">→</span></a>' +
+        '<a class="item" href="#financeiro"><div><span class="t">Mensalidades</span><span class="s">Quem pagou, quem está em atraso, cobrar</span></div><span aria-hidden="true">→</span></a>' +
+        '<a class="item" href="#metas"><div><span class="t">Metas padrão e mensalidade</span><span class="s">Aulas por faixa e grau, valor e vencimento</span></div><span aria-hidden="true">→</span></a></div>');
     }
     html += '<div style="height:12px"></div>';
     pagina("inicio", html);
@@ -440,56 +598,34 @@
     }).join("") + "</div>";
   }
 
+  function dataDoDia(dk) { var h = new Date(), alvo = DK.indexOf(dk), d = new Date(h.getFullYear(), h.getMonth(), h.getDate()); var dif = (alvo - h.getDay() + 7) % 7; d.setDate(d.getDate() + dif); return dataISO(d); }
+  function agendado(a, data) { return (S.agend || []).some(function (x) { return x.data === data && x.turma === a.turma && x.hora === a.hora && x.academia === a.unidade; }); }
   function telaAgenda() {
     var ui = S.ui, un = ui.agUnidade || S.perfil.academia, hoje = DK[new Date().getDay()];
     var dia = ui.agDia || (hoje === "dom" ? "seg" : hoje);
     var dks = ["seg", "ter", "qua", "qui", "sex", "sab"], dls = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-    var aulas = aulasDoDia(un, dia), u = unidade(un);
+    var data = dataDoDia(dia), aulas = aulasDoDia(un, dia), u = unidade(un);
     var pend = u.aulas.filter(function (a) { return a.pendente; }).map(function (a) { return a.turma; });
-    var html = topo("Turmas da semana", "Agenda", "/img/triptico-respeito.jpg");
+    var html = topo("Agende e não perca vaga", "Agenda", "/img/triptico-respeito.jpg");
     html += '<section class="secao max">' + abasUnidades(un, "ag-unidade") +
-      '<div class="dias">' + dks.map(function (k, i) { return '<button type="button" data-acao="ag-dia" data-v="' + k + '" aria-pressed="' + (k === dia) + '">' + dls[i] + "</button>"; }).join("") + "</div>" +
+      '<div class="dias">' + dks.map(function (k, i) {
+        var tem = (S.agend || []).some(function (x) { return x.data === dataDoDia(k) && x.academia === un; });
+        return '<button type="button" data-acao="ag-dia" data-v="' + k + '" aria-pressed="' + (k === dia) + '" style="position:relative">' + dls[i] + '<small style="display:block;font-size:11px;font-weight:600;opacity:.75">' + dataDoDia(k).slice(8) + "</small>" +
+          (tem ? '<span aria-label="agendado" style="position:absolute;top:5px;right:6px;width:7px;height:7px;background:var(--vermelho)"></span>' : "") + "</button>";
+      }).join("") + "</div>" +
       '<span class="suave" style="font-size:14px">' + esc(u.endereco) + "</span></section>";
+    var agora = agoraMin(), ehHoje = data === dataISO();
     html += '<section class="secao max" style="padding-top:8px"><div class="lista">' +
-      (aulas.length ? aulas.map(function (a) { return '<div class="aula"><span class="h">' + esc(a.hora) + '</span><div style="display:flex;flex-direction:column;gap:2px"><strong>' + esc(a.turma) + '</strong><span class="suave" style="font-size:14px">até ' + esc(a.fim) + "</span></div></div>"; }).join("")
+      (aulas.length ? aulas.map(function (a) {
+        var passou = ehHoje && minutos(a.hora) < agora, ag = agendado(a, data), k = esc(chaveAula(a));
+        var botao = passou ? '<span class="suave" style="font-size:13px">encerrada</span>'
+          : '<button type="button" class="mini' + (ag ? " vermelho" : "") + '" data-acao="ag-agendar" data-v="' + k + '">' + (ag ? "Agendado ✓" : "Agendar") + "</button>";
+        return '<div class="aula" style="grid-template-columns:92px minmax(0,1fr) auto"><span class="h">' + esc(a.hora) + '</span><div style="display:flex;flex-direction:column;gap:2px"><strong>' + esc(a.turma) + '</strong><span class="suave" style="font-size:14px">até ' + esc(a.fim) + "</span></div>" + botao + "</div>";
+      }).join("")
         : '<p class="vazio">' + (pend.length && !u.aulas.some(function (a) { return !a.pendente; }) ? "Os horários desta academia entram aqui assim que forem confirmados." : "Sem aulas neste dia.") + "</p>") +
-      "</div>" + (pend.length ? '<p class="suave" style="font-size:14px;margin:4px 0 0">A confirmar: ' + esc(pend.join(", ")) + ".</p>" : "") + "</section>";
-    pagina("agenda", html);
-  }
-
-  function telaCheckin(arg) {
-    var ui = S.ui, un = ui.ciUnidade || (arg && unidade(arg).id) || S.perfil.academia;
-    var hojeISO = dataISO(), lista = aulasDoDia(un, DK[new Date().getDay()]);
-    var feitas = {};
-    S.presencas.forEach(function (p) { if (p.data === hojeISO && p.academia === un) feitas[chaveAula({ turma: p.turma, hora: p.hora })] = true; });
-    var abertas = lista.filter(function (a) { return (!SERVIDOR || janelaAberta(a)) && !feitas[chaveAula(a)]; });
-    if (!ui.ciSel || !lista.some(function (a) { return chaveAula(a) === ui.ciSel; })) ui.ciSel = abertas.length ? chaveAula(abertas[0]) : null;
-    var html = topo(nomeCurto(un) + " · hoje", "Check-<br>in", "/img/tatame-3.jpg");
-    if (ui.ciFeito) {
-      var r = resumo(S.presencas, S.perfil);
-      html += '<section class="secao max"><div class="cartao-vermelho">' + ico("check", 40, "#FFFFFF") +
-        '<h2 class="h">Presença confirmada. Oss!</h2><span>' + esc(ui.ciFeito) + "</span></div>" +
-        '<p style="margin:0">Você já soma <strong>' + r.desdeGrau + " aulas</strong> desde o último grau" + (r.sequencia > 1 ? " e <strong>" + r.sequencia + " semanas</strong> seguidas treinando" : "") + ". Bom treino!</p>" +
-        '<a class="btn contorno" href="#inicio">Voltar ao início</a></section>';
-      pagina(staff() ? "inicio" : "checkin", html);
-      return;
-    }
-    html += '<section class="secao max">' + abasUnidades(un, "ci-unidade") + "<strong>Em qual aula você está?</strong>";
-    if (!lista.length) {
-      html += '<p class="vazio">Hoje não tem aula nesta academia.</p>';
-    } else {
-      html += lista.map(function (a) {
-        var k = chaveAula(a), feita = feitas[k], aberta = !SERVIDOR || janelaAberta(a);
-        var sub = feita ? "presença já marcada ✓" : aberta ? "até " + a.fim : (agoraMin() < minutos(a.hora) ? "abre " + ANTES + " min antes" : "encerrada");
-        return '<button type="button" class="escolha" data-acao="ci-sel" data-v="' + esc(k) + '" aria-pressed="' + (ui.ciSel === k) + '"' + (feita || !aberta ? " disabled" : "") + '><span class="h">' + esc(a.hora) +
-          '</span><span style="display:flex;flex-direction:column;gap:2px"><strong>' + esc(a.turma) + '</strong><span class="suave" style="font-size:13px">' + esc(sub) + '</span></span><span class="marca" aria-hidden="true"></span></button>';
-      }).join("");
-      html += '<button type="button" class="btn" data-acao="ci-confirmar"' + (ui.ciSel ? "" : " disabled") + ">Confirmar presença</button>";
-      if (!SERVIDOR) html += '<p class="suave" style="font-size:13px;margin:0">No modo demonstração qualquer aula de hoje fica liberada. No app ligado, o check-in abre ' + ANTES + " min antes da aula e fecha " + DEPOIS + " min depois.</p>";
-    }
-    html += '<div class="erro" id="ci-erro" role="alert" hidden></div>';
-    html += '<div style="display:flex;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--fio);margin-top:4px">' + ico("qr", 36) + '<span class="suave" style="font-size:14px">Na academia, aponte a câmera para o QR code da entrada do tatame. Ele abre esta tela já na academia certa.</span></div></section>';
-    pagina(staff() ? "inicio" : "checkin", html);
+      "</div>" + (pend.length ? '<p class="suave" style="font-size:14px;margin:4px 0 0">A confirmar: ' + esc(pend.join(", ")) + ".</p>" : "") +
+      '<p class="suave" style="font-size:13px;margin:6px 0 0">Agendar avisa o professor que você vai. A presença continua sendo o check-in na hora da aula.</p></section>';
+    pagina(staff() ? "inicio" : "inicio", html);
   }
 
   function telaEvolucao() {
@@ -503,6 +639,13 @@
       }).join("") + "</div>";
     }
     html += "</section>";
+    var meta = metaDe(p);
+    if (meta) {
+      var falta = Math.max(0, meta - r.desdeGrau), pct = Math.min(100, Math.round(r.desdeGrau * 100 / meta));
+      html += '<section class="secao max"><div class="bloco-aula" style="grid-template-columns:minmax(0,1fr) 124px"><div class="bloco-aula-info"><span class="kicker">Rumo ao ' + proximoGrau(p) + '</span><span class="h">' + (falta ? falta : "OK") + '</span><span class="t">' +
+        (falta ? (falta === 1 ? "aula para a meta" : "aulas para a meta") : "Meta batida. Agora é com o professor.") + '</span></div><div class="bloco-aula-ci" style="font-size:34px;font-stretch:62%;font-weight:900">' + pct + '%</div></div>' +
+        '<span class="suave" style="font-size:13px">' + r.desdeGrau + " de " + meta + " aulas desde o último grau. A meta é definida pelos professores.</span></section>";
+    }
     html += '<section class="secao max"><div class="numeros">' +
       [[r.total, "aulas no total"], [r.desdeGrau, "desde o último grau"], [r.sequencia, r.sequencia === 1 ? "semana seguida" : "semanas seguidas"], [r.noMes, "treinos este mês"]]
         .map(function (n) { return '<div><span class="h">' + n[0] + "</span><span>" + n[1] + "</span></div>"; }).join("") + "</div></section>";
@@ -512,6 +655,7 @@
     for (var d = 1; d <= fimMes; d++) { var iso = dataISO(new Date(hoje.getFullYear(), hoje.getMonth(), d)); cal += '<span class="' + (r.dias[iso] ? "on" : "") + '" title="' + d + '"></span>'; }
     html += secao(MESES[hoje.getMonth()].replace(/^./, function (c) { return c.toUpperCase(); }),
       '<div class="mes">' + cal + '</div><span class="suave" style="font-size:13px">Cada quadrado preto é um dia de treino. ' + r.noMes + " neste mês.</span>");
+    html += '<section class="secao max"><a class="btn contorno" href="#ranking">' + ico("trofeu", 20) + "Ver o ranking</a></section>";
     var ult = S.presencas.slice(0, 8);
     html += secao("Últimos treinos", '<div class="lista">' + (ult.length ? ult.map(function (x) {
       return '<div class="item"><div><span class="t">' + esc(x.turma) + " · " + esc(x.hora) + '</span><span class="s">' + esc(nomeCurto(x.academia)) + (x.marcado_por ? " · marcado pelo professor" : "") + "</span></div><strong>" + dataCurta(x.data).slice(0, 5) + "</strong></div>";
@@ -532,6 +676,22 @@
   function telaConta() {
     var p = S.perfil;
     var html = topo(p.email || "", "Sua conta");
+    if (!staff()) {
+      var mens = S.mens || [], abertas = mens.filter(function (m) { return !m.pago_em; }).sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; }), pagas = mens.filter(function (m) { return m.pago_em; });
+      var corpo = abertas.length ? abertas.map(function (m) {
+        var st = statusMens(m), pix = pixPayload(m.valor, "TG" + m.competencia.replace("-", "") + String(p.id).slice(0, 6));
+        var aberto = S.ui.pixDe === m.id;
+        return '<div class="caixa" style="border-color:' + (st === "atrasada" ? "var(--vermelho)" : "var(--fio)") + '"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><strong>Mensalidade de ' + esc(nomeComp(m.competencia)) + '</strong><span class="kicker ' + (st === "atrasada" ? "alerta" : "suave") + '">' + (st === "atrasada" ? "atrasada" : "em aberto") + "</span></div>" +
+          '<span class="h" style="font-size:52px">' + brl(m.valor) + '</span><span class="suave" style="font-size:14px">Vencimento ' + dataCurta(m.vencimento) + "</span>" +
+          (pix ? (aberto ? '<code style="display:block;background:var(--fundo2);padding:12px;font-size:12px;overflow-wrap:anywhere">' + esc(pix) + '</code><button type="button" class="btn preto" data-acao="pix-copiar" data-v="' + esc(pix) + '">Copiar código Pix</button><span class="suave" style="font-size:13px">Cole no app do seu banco, em Pix copia e cola. A baixa é feita pela academia.</span>'
+              : '<button type="button" class="btn" data-acao="pix-abrir" data-v="' + m.id + '">Pagar com Pix</button>')
+            : '<span class="suave" style="font-size:13px">Pague na recepção ou combine com a academia pelo WhatsApp.</span>') + "</div>";
+      }).join("") : '<p class="vazio" style="padding-top:0">Nenhuma mensalidade em aberto. Oss!</p>';
+      corpo += pagas.length ? '<div class="lista" style="margin-top:6px">' + pagas.slice(0, 6).map(function (m) {
+        return '<div class="item"><div><span class="t">' + esc(nomeComp(m.competencia).replace(/^./, function (c) { return c.toUpperCase(); })) + '</span><span class="s">paga em ' + dataCurta(m.pago_em) + "</span></div><strong>" + brl(m.valor) + "</strong></div>";
+      }).join("") + "</div>" : "";
+      html += secao("Mensalidade", corpo);
+    }
     html += secao("Seus dados", '<form class="form" data-form="dados">' +
       '<div class="campo"><label for="c-nome">Nome</label><input id="c-nome" name="nome" autocomplete="name" required value="' + esc(p.nome) + '"></div>' +
       '<div class="campo"><label for="c-tel">WhatsApp</label><input id="c-tel" name="telefone" type="tel" inputmode="tel" autocomplete="tel" value="' + esc(p.telefone || "") + '"></div>' +
@@ -575,8 +735,8 @@
   function carregarChamada(aula, data) {
     var alvo = document.getElementById("ch-lista");
     if (!alvo || !aula) return;
-    Promise.all([API.chamada(aula, data), S.ui.alunosCache ? Promise.resolve(S.ui.alunosCache) : API.alunos()]).then(function (r) {
-      var pres = r[0], todos = r[1]; S.ui.alunosCache = todos;
+    Promise.all([API.chamada(aula, data), S.ui.alunosCache ? Promise.resolve(S.ui.alunosCache) : API.alunos(), API.agendados(aula, data).catch(function () { return []; })]).then(function (r) {
+      var pres = r[0], todos = r[1], ags = r[2]; S.ui.alunosCache = todos;
       if (!document.getElementById("ch-lista")) return;
       var ids = {}; pres.forEach(function (p) { ids[p.aluno_id] = true; });
       var fora = todos.filter(function (a) { return a.status === "ativo" && a.academia === aula.unidade && !ids[a.id]; });
@@ -588,6 +748,8 @@
           '</span><span class="s">' + (p.marcado_por ? "marcado pelo professor" : "check-in pelo app às " + horaDe(p.created_at)) + "</span></div></div>" +
           '<button type="button" class="mini" data-acao="ch-remover" data-v="' + p.id + '">' + (S.ui.confirmarRemover === p.id ? "Confirmar" : "Tirar") + "</button></div>";
       }).join("") : '<p class="vazio">Ninguém marcou presença ainda.</p>') + "</div>";
+      var faltam = ags.filter(function (g) { return !ids[g.aluno_id]; });
+      if (ags.length) h += '<p style="margin:8px 0 0"><strong>' + ags.length + (ags.length === 1 ? " agendou" : " agendaram") + "</strong>" + (faltam.length ? " · ainda não chegaram: " + faltam.map(function (g) { return esc(primeiroNome(g.nome)); }).join(", ") : " · todos já chegaram") + "</p>";
       if (fora.length) {
         h += '<div class="campo" style="margin-top:6px"><label for="ch-add">Marcar aluno que esqueceu o check-in</label><div class="linha-form"><select id="ch-add">' +
           fora.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.nome) + "</option>"; }).join("") +
@@ -616,6 +778,7 @@
   function telaAlunos() {
     var ui = S.ui, aba = ui.alAba || "pendente", filtro = ui.alUnidade || "todas";
     var html = topo("As 3 academias", "Alunos");
+    html += '<section class="max" style="padding:12px 20px 0"><a class="link" href="#metas">Metas padrão por faixa e grau →</a></section>';
     html += '<section class="secao max" id="al-corpo"><p class="vazio">Carregando…</p></section>';
     pagina("alunos", html);
     API.alunos().then(function (todos) {
@@ -636,19 +799,155 @@
           D.unidades.map(function (u) { return '<option value="' + u.id + '"' + (filtro === u.id ? " selected" : "") + ">" + esc(u.nome) + "</option>"; }).join("") + "</select></div>";
         h += '<div class="lista">' + ativos.map(function (a) {
           var aberto = ui.alGraduar === a.id;
-          var linha = '<div class="item" style="flex-direction:column;align-items:stretch;gap:10px"><div style="display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:10px"><div style="display:flex;flex-direction:row;align-items:center;gap:12px">' + chip(a.faixa) +
-            '<div style="display:flex;flex-direction:column;gap:2px"><span class="t">' + esc(a.nome) + (a.papel !== "aluno" ? " · prof." : "") + '</span><span class="s">' + esc(faixaTexto(a).replace("Faixa ", "faixa ") + " · " + nomeCurto(a.academia)) + (a.grau_desde ? " · desde " + dataCurta(a.grau_desde) : "") + "</span></div></div>" +
-            '<button type="button" class="mini" data-acao="al-abrir" data-v="' + esc(a.id) + '">' + (aberto ? "Fechar" : "Graduar") + "</button></div>";
+          var linha = '<div class="item" style="flex-direction:column;align-items:stretch;gap:10px"><div style="display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:10px"><div style="display:flex;flex-direction:row;align-items:center;gap:12px;flex:1;min-width:0">' + chip(a.faixa) +
+            '<div style="display:flex;flex-direction:column;gap:2px"><span class="t">' + esc(a.nome) + (a.papel !== "aluno" ? " · prof." : "") + '</span><span class="s">' + esc(faixaTexto(a).replace("Faixa ", "faixa ") + " · " + nomeCurto(a.academia)) + (a.grau_desde ? " · desde " + dataCurta(a.grau_desde) : "") + (metaDe(a) ? " · meta " + metaDe(a) + (a.meta_aulas != null && a.meta_aulas !== "" ? " (própria)" : "") : "") + "</span></div></div>" +
+            '<button type="button" class="mini" data-acao="al-abrir" style="flex:none" data-v="' + esc(a.id) + '">' + (aberto ? "Fechar" : "Graduar") + "</button></div>";
           if (aberto) {
             linha += '<div class="linha-form" style="grid-template-columns:minmax(0,1fr) 110px"><div class="campo"><label for="g-f">Faixa</label><select id="g-f">' + FAIXAS.map(function (f) { return '<option value="' + f[0] + '"' + (f[0] === a.faixa ? " selected" : "") + ">" + f[1] + "</option>"; }).join("") + '</select></div>' +
               '<div class="campo"><label for="g-g">Grau</label><select id="g-g">' + [0, 1, 2, 3, 4, 5, 6].map(function (g) { return '<option value="' + g + '"' + (g === (a.grau || 0) ? " selected" : "") + ">" + (g ? g + "º" : "sem grau") + "</option>"; }).join("") + "</select></div></div>" +
-              '<button type="button" class="btn" data-acao="al-salvar" data-v="' + esc(a.id) + '">Salvar graduação</button>';
+              '<div class="campo"><label for="g-m">Meta de aulas até o ' + proximoGrau(a) + '</label><input id="g-m" inputmode="numeric" placeholder="' + (metaPadrao(a.faixa, a.grau) ? "padrão da faixa: " + metaPadrao(a.faixa, a.grau) : "sem meta padrão") + '" value="' + (a.meta_aulas == null ? "" : esc(a.meta_aulas)) + '"><span class="dica">Em branco, vale a meta padrão da faixa. Ao graduar, a meta própria volta ao padrão, a não ser que você preencha um valor aqui.</span></div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="btn" data-acao="al-salvar" data-v="' + esc(a.id) + '">Graduar</button><button type="button" class="btn contorno" data-acao="al-meta" data-v="' + esc(a.id) + '">Só salvar meta</button></div>';
           }
           return linha + "</div>";
         }).join("") + (ativos.length ? "" : '<p class="vazio">Nenhum aluno ativo nesta academia.</p>') + "</div>";
       }
       alvo.innerHTML = h;
     }).catch(function (e) { var alvo = document.getElementById("al-corpo"); if (alvo) alvo.innerHTML = '<p class="erro">' + esc(traduz(e)) + "</p>"; });
+  }
+
+  /* ---------- ranking ---------- */
+  function telaRanking() {
+    var ui = S.ui, per = ui.rkPer || "mes", un = ui.rkUn || "todas";
+    var html = topo(per === "mes" ? "Check-ins de " + MESES[new Date().getMonth()] : "Check-ins de " + new Date().getFullYear(), "Ran-<br>king", "/img/familia-paulista-2026.jpg");
+    html += '<section class="max" style="margin-top:4px"><div class="abas" role="tablist"><button type="button" role="tab" data-acao="rk-per" data-v="mes" aria-selected="' + (per === "mes") + '">Do mês</button><button type="button" role="tab" data-acao="rk-per" data-v="ano" aria-selected="' + (per === "ano") + '">Do ano</button></div>' +
+      '<div class="chips" style="padding:12px 20px 0">' + [["todas", "Todas"]].concat(D.unidades.map(function (u) { return [u.id, nomeCurto(u.id)]; })).map(function (x) {
+        return '<button type="button" data-acao="rk-un" data-v="' + x[0] + '" aria-pressed="' + (x[0] === un) + '">' + esc(x[1]) + "</button>";
+      }).join("") + '</div></section><section class="secao max" id="rk-lista"><p class="vazio">Carregando…</p></section>';
+    pagina(staff() ? "inicio" : "evolucao", html);
+    var h = new Date(), desde = per === "mes" ? dataISO(new Date(h.getFullYear(), h.getMonth(), 1)) : h.getFullYear() + "-01-01";
+    API.ranking(desde, un === "todas" ? null : un).then(function (rows) {
+      var alvo = document.getElementById("rk-lista"); if (!alvo) return;
+      if (!rows.length) { alvo.innerHTML = '<p class="vazio">Ninguém fez check-in neste período ainda.</p>'; return; }
+      var eu = S.sessao.uid, minha = -1; rows.forEach(function (r, i) { if (r.aluno_id === eu) minha = i; });
+      var podio = rows.slice(0, 3), ordem = [1, 0, 2], alt = [150, 186, 128];
+      var html2 = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end">' + ordem.map(function (i) {
+        var r = podio[i]; if (!r) return "<div></div>";
+        return '<div style="display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:center"><strong style="font-size:14px;line-height:1.15">' + esc(primeiroNome(r.nome)) + '</strong><span class="suave" style="font-size:12px">' + r.total + " check-ins</span>" +
+          '<div style="height:' + alt[i] + 'px;background:' + (i === 0 ? "var(--vermelho)" : "var(--fundo2)") + ';display:flex;flex-direction:column;justify-content:flex-start;padding-top:10px;gap:8px;align-items:center"><span class="h" style="font-size:52px">' + (i + 1) + '</span>' + chip(r.faixa) + "</div></div>";
+      }).join("") + "</div>";
+      if (minha >= 0) html2 += '<div class="item" style="background:var(--fundo2);padding:12px 14px;border:0;margin-top:12px"><div><span class="t">Você está em ' + (minha + 1) + 'º</span><span class="s">' + rows[minha].total + " check-ins no período</span></div>" + (minha > 0 ? '<span class="suave" style="font-size:13px">' + (rows[minha - 1].total - rows[minha].total + 1) + " para subir</span>" : "<strong>No topo. Oss!</strong>") + "</div>";
+      html2 += '<div class="lista" style="margin-top:12px">' + rows.slice(3, 50).map(function (r, i) {
+        return '<div class="item"' + (r.aluno_id === eu ? ' style="background:var(--fundo2)"' : "") + '><div style="flex-direction:row;align-items:center;gap:12px"><span class="h" style="font-size:26px;width:34px;color:var(--vermelho)">' + (i + 4) + "</span>" + chip(r.faixa) +
+          '<div style="display:flex;flex-direction:column"><span class="t">' + esc(r.nome) + '</span><span class="s">' + esc(nomeCurto(r.academia || "")) + "</span></div></div><strong>" + r.total + "</strong></div>";
+      }).join("") + "</div>";
+      alvo.innerHTML = html2;
+    }).catch(function (e) { var alvo = document.getElementById("rk-lista"); if (alvo) alvo.innerHTML = '<p class="erro">' + esc(traduz(e)) + "</p>"; });
+  }
+
+  /* ---------- cronômetro de rola ---------- */
+  var TM = { luta: 360, descanso: 60, rounds: 5, fase: "pronto", round: 1, fim: 0, resta: 360, rodando: false, timer: null, lock: null };
+  function fmt(seg) { seg = Math.max(0, Math.ceil(seg)); return pad(Math.floor(seg / 60)) + ":" + pad(seg % 60); }
+  var audioCtx;
+  function bip(longo) {
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = longo ? 660 : 880; o.connect(g); g.connect(audioCtx.destination); g.gain.value = .25; o.start(); o.stop(audioCtx.currentTime + (longo ? .9 : .18)); } catch (e) {}
+    if (navigator.vibrate) navigator.vibrate(longo ? [300, 120, 300] : 120);
+  }
+  function tmPintar() {
+    var el = document.getElementById("tm-tempo"); if (!el) { clearInterval(TM.timer); return; }
+    el.textContent = fmt(TM.resta);
+    document.getElementById("tm-fase").textContent = TM.fase === "luta" ? "Rola · round " + TM.round + " de " + TM.rounds : TM.fase === "descanso" ? "Descanso · próximo: round " + (TM.round + 1) : TM.fase === "fim" ? "Fim do treino. Oss!" : "Pronto";
+    document.getElementById("tm-caixa").style.background = TM.fase === "luta" ? "var(--vermelho)" : TM.fase === "descanso" ? "var(--fundo2)" : "#000";
+    document.getElementById("tm-play").textContent = TM.rodando ? "Pausar" : (TM.fase === "pronto" || TM.fase === "fim" ? "Começar" : "Continuar");
+  }
+  function tmTick() {
+    if (!TM.rodando) return;
+    TM.resta = (TM.fim - Date.now()) / 1000;
+    if (TM.resta <= 3.05 && TM.resta > 0 && Math.ceil(TM.resta) !== TM.ultimoBip) { TM.ultimoBip = Math.ceil(TM.resta); bip(false); }
+    if (TM.resta <= 0) {
+      if (TM.fase === "luta" && TM.round < TM.rounds && TM.descanso > 0) { TM.fase = "descanso"; TM.fim = Date.now() + TM.descanso * 1000; bip(true); }
+      else if (TM.fase === "luta" && TM.round < TM.rounds) { TM.round++; TM.fim = Date.now() + TM.luta * 1000; bip(true); }
+      else if (TM.fase === "descanso") { TM.round++; TM.fase = "luta"; TM.fim = Date.now() + TM.luta * 1000; bip(true); }
+      else { TM.fase = "fim"; TM.rodando = false; TM.resta = 0; bip(true); clearInterval(TM.timer); try { TM.lock && TM.lock.release(); } catch (e) {} }
+      TM.resta = (TM.fim - Date.now()) / 1000;
+    }
+    tmPintar();
+  }
+  function telaCronometro() {
+    var html = topo("Tempo de rola", "Crono-<br>metro");
+    var op = function (acao, lista, atual, rot) { return '<div class="campo"><label>' + rot + '</label><div class="chips">' + lista.map(function (v) { return '<button type="button" data-acao="' + acao + '" data-v="' + v[0] + '" aria-pressed="' + (v[0] === atual) + '">' + v[1] + "</button>"; }).join("") + "</div></div>"; };
+    html += '<section class="secao max"><div id="tm-caixa" style="padding:22px 16px;display:flex;flex-direction:column;align-items:center;gap:6px;background:#000;border:2px solid var(--fio)"><span id="tm-fase" class="kicker">Pronto</span><span id="tm-tempo" class="h" style="font-size:clamp(96px,32vw,150px);font-variant-numeric:tabular-nums">' + fmt(TM.resta) + "</span></div>" +
+      '<div style="display:grid;grid-template-columns:2fr 1fr;gap:8px"><button type="button" class="btn" id="tm-play" data-acao="tm-play">Começar</button><button type="button" class="btn contorno" data-acao="tm-zerar">Zerar</button></div></section>';
+    html += '<section class="secao max">' + op("tm-luta", [[180, "3 min"], [300, "5 min"], [360, "6 min"], [420, "7 min"], [480, "8 min"], [600, "10 min"]], TM.luta, "Tempo de cada round") +
+      op("tm-desc", [[0, "Sem"], [30, "30 s"], [60, "1 min"], [90, "1:30"], [120, "2 min"]], TM.descanso, "Descanso") +
+      op("tm-rounds", [[1, "1"], [3, "3"], [5, "5"], [6, "6"], [8, "8"], [10, "10"]], TM.rounds, "Rounds") +
+      '<p class="suave" style="font-size:13px;margin:0">Apita nos 3 últimos segundos e na troca de round. A tela fica acesa enquanto o cronômetro roda.</p></section>';
+    pagina("inicio", html);
+    tmPintar();
+    clearInterval(TM.timer); if (TM.rodando) TM.timer = setInterval(tmTick, 200);
+  }
+
+  /* ---------- avisos ---------- */
+  function telaAvisos() {
+    try { localStorage.setItem("tg_avisos_visto", new Date().toISOString()); } catch (e) {}
+    var html = topo("Da TripleG para você", "Avi-<br>sos");
+    if (staff()) {
+      html += secao("Novo aviso", '<form class="form" data-form="aviso"><div class="campo"><label for="av-t">Título</label><input id="av-t" name="titulo" maxlength="80" required></div>' +
+        '<div class="campo"><label for="av-x">Mensagem</label><textarea id="av-x" name="texto" rows="3" maxlength="500" style="padding:12px 14px;min-height:96px"></textarea></div>' +
+        '<div class="campo"><label for="av-a">Para quem</label><select id="av-a" name="academia"><option value="">Todas as academias</option>' + D.unidades.map(function (u) { return '<option value="' + u.id + '">' + esc(u.nome) + "</option>"; }).join("") + "</select></div>" +
+        '<button class="btn" type="submit">Publicar aviso</button></form>');
+    }
+    var lista = avisosParaMim();
+    html += secao(staff() ? "Publicados" : "Últimos avisos", '<div class="lista">' + (lista.length ? lista.map(function (a) {
+      return '<div class="item" style="align-items:flex-start"><div><span class="kicker alerta">' + dataCurta(a.created_at).slice(0, 5) + " · " + (a.academia ? esc(nomeCurto(a.academia)) : "todas") + '</span><span class="t" style="font-size:17px">' + esc(a.titulo) + '</span><span class="s">' + esc(a.texto || "") + "</span></div>" +
+        (staff() ? '<button type="button" class="mini" data-acao="av-apagar" data-v="' + a.id + '">' + (S.ui.apagarAviso === a.id ? "Confirmar" : "Apagar") + "</button>" : "") + "</div>";
+    }).join("") : '<p class="vazio">Nenhum aviso por enquanto.</p>') + "</div>");
+    pagina("inicio", html);
+  }
+
+  /* ---------- metas padrão e mensalidade (professor) ---------- */
+  function telaMetas() {
+    var cfg = S.config || {}, metas = cfg.metas || {}, men = cfg.mensalidade || {};
+    var linhas = ["branca", "azul", "roxa", "marrom", "cinza", "amarela", "laranja", "verde"];
+    var html = topo("Valem para todos, salvo meta própria do aluno", "Metas");
+    html += '<form class="form" data-form="metas"><section class="secao max"><p class="suave" style="margin:0;font-size:14px">Quantas aulas, desde o último grau, para o aluno ficar pronto para o próximo. Deixe em branco para não mostrar meta. Para um aluno específico, ajuste em Alunos.</p>' +
+      '<div style="display:grid;grid-template-columns:92px repeat(5,minmax(0,1fr));gap:6px;align-items:center;font-size:12px;font-weight:800;color:var(--suave)"><span>Faixa</span>' +
+      ["0→1º", "1º→2º", "2º→3º", "3º→4º", "4º→faixa"].map(function (x) { return "<span style=\"text-align:center\">" + x + "</span>"; }).join("") + "</div>" +
+      linhas.map(function (f) {
+        return '<div style="display:grid;grid-template-columns:92px repeat(5,minmax(0,1fr));gap:6px;align-items:center"><span style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px">' + chip(f) + nomeFaixa(f) + "</span>" +
+          [0, 1, 2, 3, 4].map(function (g) { var v = metas[f + "-" + g]; return '<input name="m-' + f + "-" + g + '" inputmode="numeric" pattern="[0-9]*" aria-label="' + nomeFaixa(f) + ", grau " + g + '" value="' + (v == null ? "" : esc(v)) + '" style="min-height:44px;width:100%;text-align:center;background:var(--fundo2);border:2px solid var(--fio);color:var(--texto);font-size:16px;font-weight:800">'; }).join("") + "</div>";
+      }).join("") + "</section>" +
+      secao("Mensalidade", '<div class="linha-form" style="grid-template-columns:minmax(0,1fr) 120px"><div class="campo"><label for="mv">Valor (R$)</label><input id="mv" name="valor" inputmode="decimal" value="' + esc(men.valor == null ? "" : String(men.valor).replace(".", ",")) + '"></div>' +
+        '<div class="campo"><label for="md">Vence dia</label><input id="md" name="dia" inputmode="numeric" value="' + esc(men.dia || "") + '"></div></div>') +
+      '<section class="secao max" style="padding-bottom:20px"><button class="btn" type="submit">Salvar metas e mensalidade</button></section></form>';
+    pagina("alunos", html);
+  }
+
+  /* ---------- mensalidades (professor) ---------- */
+  function telaFinanceiro() {
+    var ui = S.ui, comp = ui.fiComp || compAtual(), aba = ui.fiAba || "abertas";
+    var html = topo("As 3 academias", "Mensali-<br>dades");
+    html += '<section class="secao max"><div style="display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center"><button type="button" class="mini" data-acao="fi-mes" data-v="-1" aria-label="Mês anterior">←</button><strong class="h" style="font-size:30px;text-align:center">' + esc(nomeComp(comp)) + '</strong><button type="button" class="mini" data-acao="fi-mes" data-v="1" aria-label="Próximo mês">→</button></div></section>' +
+      '<section class="secao max" id="fi-corpo" style="padding-bottom:20px"><p class="vazio">Carregando…</p></section>';
+    pagina("inicio", html);
+    API.mensalidadesDoMes(comp).then(function (lista) {
+      var alvo = document.getElementById("fi-corpo"); if (!alvo) return;
+      var pagas = lista.filter(function (m) { return m.pago_em; }), abertas = lista.filter(function (m) { return !m.pago_em; }), atras = abertas.filter(function (m) { return statusMens(m) === "atrasada"; });
+      var soma = function (l) { return l.reduce(function (t, m) { return t + Number(m.valor || 0); }, 0); };
+      var h = '<div class="numeros"><div><span class="h" style="font-size:40px">' + brl(soma(pagas)).replace("R$ ", "") + '</span><span>recebido (R$) · ' + pagas.length + '</span></div><div><span class="h alerta" style="font-size:40px">' + brl(soma(abertas)).replace("R$ ", "") + "</span><span>em aberto (R$) · " + abertas.length + (atras.length ? ", " + atras.length + " atrasadas" : "") + "</span></div></div>";
+      h += '<button type="button" class="btn contorno" data-acao="fi-gerar">Gerar mensalidades de ' + esc(nomeComp(comp)) + "</button>";
+      h += '<div class="abas" role="tablist"><button type="button" role="tab" data-acao="fi-aba" data-v="abertas" aria-selected="' + (aba === "abertas") + '">Em aberto (' + abertas.length + ')</button><button type="button" role="tab" data-acao="fi-aba" data-v="pagas" aria-selected="' + (aba === "pagas") + '">Pagas (' + pagas.length + ")</button></div>";
+      var mostra = aba === "pagas" ? pagas : abertas.sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
+      h += '<div class="lista" style="border-top:0">' + (mostra.length ? mostra.map(function (m) {
+        var st = statusMens(m), msg = "Oss, " + primeiroNome(m.nome) + "! Aqui é da TripleG. A mensalidade de " + nomeComp(m.competencia) + " (" + brl(m.valor) + ") " + (st === "atrasada" ? "venceu em " : "vence em ") + dataCurta(m.vencimento) + ". Dá para pagar pelo app, na aba Conta. Qualquer dúvida, é só chamar.";
+        var zap = zapLink(m.telefone, msg);
+        return '<div class="item" style="flex-direction:column;align-items:stretch;gap:10px"><div style="display:flex;flex-direction:row;justify-content:space-between;gap:10px"><div style="display:flex;flex-direction:column;gap:2px"><span class="t">' + esc(m.nome) + '</span><span class="s">' + esc(nomeCurto(m.academia || "")) + " · " +
+          (m.pago_em ? "paga em " + dataCurta(m.pago_em) : (st === "atrasada" ? "venceu " : "vence ") + dataCurta(m.vencimento).slice(0, 5)) + '</span></div><strong class="' + (st === "atrasada" ? "alerta" : "") + '">' + brl(m.valor) + "</strong></div>" +
+          '<div style="display:grid;grid-template-columns:' + (zap && !m.pago_em ? "1fr 1fr" : "1fr") + ';gap:8px"><button type="button" class="mini' + (m.pago_em ? "" : " vermelho") + '" data-acao="fi-baixa" data-v="' + m.id + '" data-pago="' + (m.pago_em ? "0" : "1") + '">' + (m.pago_em ? "Desfazer baixa" : "Dar baixa") + "</button>" +
+          (zap && !m.pago_em ? '<a class="mini" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="' + esc(zap) + '" target="_blank" rel="noopener">Cobrar no WhatsApp</a>' : "") + "</div></div>";
+      }).join("") : '<p class="vazio">' + (lista.length ? "Nada por aqui." : "Nenhuma mensalidade gerada para este mês. Toque em Gerar.") + "</p>") + "</div>";
+      alvo.innerHTML = h;
+    }).catch(function (e) { var alvo = document.getElementById("fi-corpo"); if (alvo) alvo.innerHTML = '<p class="erro">' + esc(traduz(e)) + "</p>"; });
   }
 
   /* ---------- entrada, cadastro, senha ---------- */
@@ -718,10 +1017,14 @@
     var nome = r.nome;
     if (nome === "checkin" && r.arg) S.ui.ciUnidade = unidade(r.arg).id;
     if (nome !== "checkin") S.ui.ciFeito = null;
-    if (!staff() && (nome === "chamada" || nome === "alunos" || nome === "qr")) nome = "inicio";
+    if (!staff() && (nome === "chamada" || nome === "alunos" || nome === "qr" || nome === "metas" || nome === "financeiro")) nome = "inicio";
+    if (nome !== "cronometro" && !TM.rodando) clearInterval(TM.timer);
     switch (nome) {
       case "agenda": telaAgenda(); break;
       case "posicoes": telaPosicoes(); break;
+      case "ranking": telaRanking(); break;
+      case "cronometro": telaCronometro(); break;
+      case "avisos": telaAvisos(); break;
       case "video": telaVideo(r.arg); break;
       case "checkin": telaCheckin(r.arg); break;
       case "evolucao": telaEvolucao(); break;
@@ -732,6 +1035,8 @@
         break;
       case "qr": telaQR(r.arg); break;
       case "alunos": telaAlunos(); break;
+      case "metas": telaMetas(); break;
+      case "financeiro": telaFinanceiro(); break;
       default: telaInicio();
     }
   }
@@ -775,6 +1080,15 @@
       ocupado(f, true);
       API.novaSenha(v.senha).then(function () { S.recuperando = false; return carregarUsuario(); }).then(function () { history.replaceState(null, "", location.pathname + "#inicio"); render(); toast("Senha nova salva."); })
         .catch(function (e) { ocupado(f, false); mostraErro(f, traduz(e)); });
+    } else if (tipo === "aviso") {
+      if (!v.titulo) return;
+      API.publicarAviso(v).then(function () { return API.avisos(); }).then(function (l) { S.avisos = l; toast("Aviso publicado."); telaAvisos(); }).catch(function (e) { toast(traduz(e)); });
+    } else if (tipo === "metas") {
+      var metas = {};
+      Object.keys(v).forEach(function (k) { if (k.indexOf("m-") === 0 && v[k] !== "" && !isNaN(+v[k]) && +v[k] > 0) metas[k.slice(2)] = Math.round(+v[k]); });
+      var men = { valor: v.valor ? +String(v.valor).replace(",", ".") || null : null, dia: v.dia ? Math.min(28, Math.max(1, +v.dia || 10)) : 10 };
+      Promise.all([API.salvarConfig("metas", metas), API.salvarConfig("mensalidade", men)]).then(function () { return API.config(); })
+        .then(function (c) { S.config = c; toast("Metas e mensalidade salvas."); }).catch(function (e) { toast(traduz(e)); });
     } else if (tipo === "dados") {
       if (!v.nome) return;
       API.meusDados(S.sessao.uid, v).then(function () { S.perfil.nome = v.nome; S.perfil.telefone = v.telefone; toast("Dados salvos."); }).catch(function (e) { toast(traduz(e)); });
@@ -837,13 +1151,66 @@
         break;
       }
       case "imprimir": window.print(); break;
+      case "ag-agendar": {
+        var unA = S.ui.agUnidade || S.perfil.academia, diaA = S.ui.agDia || (DK[new Date().getDay()] === "dom" ? "seg" : DK[new Date().getDay()]), dataA = dataDoDia(diaA);
+        var aulaA = aulasDoDia(unA, diaA).filter(function (x) { return chaveAula(x) === v; })[0];
+        if (!aulaA) return;
+        (agendado(aulaA, dataA) ? API.desagendar(S.sessao.uid, aulaA, dataA) : API.agendar(S.sessao.uid, aulaA, dataA))
+          .then(function () { return API.meusAgendamentos(S.sessao.uid); }).then(function (l) { S.agend = l; telaAgenda(); }).catch(function (e) { toast(traduz(e)); });
+        break;
+      }
+      case "rk-per": S.ui.rkPer = v; telaRanking(); break;
+      case "rk-un": S.ui.rkUn = v; telaRanking(); break;
+      case "tm-luta": if (!TM.rodando) { TM.luta = +v; TM.fase = "pronto"; TM.round = 1; TM.resta = TM.luta; } telaCronometro(); break;
+      case "tm-desc": TM.descanso = +v; telaCronometro(); break;
+      case "tm-rounds": TM.rounds = +v; telaCronometro(); break;
+      case "tm-play":
+        if (TM.rodando) { TM.rodando = false; TM.resta = (TM.fim - Date.now()) / 1000; clearInterval(TM.timer); try { TM.lock && TM.lock.release(); } catch (e) {} }
+        else {
+          if (TM.fase === "pronto" || TM.fase === "fim") { TM.fase = "luta"; TM.round = 1; TM.resta = TM.luta; }
+          TM.rodando = true; TM.fim = Date.now() + TM.resta * 1000; bip(false);
+          try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (l) { TM.lock = l; }).catch(function () {}); } catch (e) {}
+          clearInterval(TM.timer); TM.timer = setInterval(tmTick, 200);
+        }
+        tmPintar(); break;
+      case "tm-zerar": TM.rodando = false; clearInterval(TM.timer); TM.fase = "pronto"; TM.round = 1; TM.resta = TM.luta; try { TM.lock && TM.lock.release(); } catch (e) {} tmPintar(); break;
+      case "av-apagar": {
+        var idA = isNaN(+v) ? v : +v;
+        if (S.ui.apagarAviso !== idA) { S.ui.apagarAviso = idA; telaAvisos(); return; }
+        S.ui.apagarAviso = null;
+        API.apagarAviso(idA).then(function () { return API.avisos(); }).then(function (l) { S.avisos = l; toast("Aviso apagado."); telaAvisos(); }).catch(function (e) { toast(traduz(e)); });
+        break;
+      }
+      case "fi-mes": { var c = (S.ui.fiComp || compAtual()).split("-"); S.ui.fiComp = compAtual(new Date(+c[0], +c[1] - 1 + (+v), 1)); telaFinanceiro(); break; }
+      case "fi-aba": S.ui.fiAba = v; telaFinanceiro(); break;
+      case "fi-gerar": {
+        var compG = S.ui.fiComp || compAtual();
+        if (!(S.config && S.config.mensalidade && S.config.mensalidade.valor)) { toast("Defina o valor da mensalidade em Metas antes de gerar."); return; }
+        API.gerarMensalidades(compG).then(function (n) { toast((typeof n === "number" ? n : "As") + " mensalidades geradas."); telaFinanceiro(); }).catch(function (e) { toast(traduz(e)); });
+        break;
+      }
+      case "fi-baixa": {
+        var idF = isNaN(+v) ? v : +v, pago = b.getAttribute("data-pago") === "1";
+        API.darBaixa(idF, pago).then(function () { toast(pago ? "Baixa feita." : "Baixa desfeita."); telaFinanceiro(); }).catch(function (e) { toast(traduz(e)); });
+        break;
+      }
+      case "pix-abrir": S.ui.pixDe = isNaN(+v) ? v : +v; telaConta(); break;
+      case "pix-copiar":
+        try { navigator.clipboard.writeText(v).then(function () { toast("Código Pix copiado."); }, function () { toast("Segure o código acima para copiar."); }); } catch (e) { toast("Segure o código acima para copiar."); }
+        break;
+      case "al-meta": {
+        var mEl = document.getElementById("g-m"), mv = mEl ? mEl.value.trim() : "";
+        API.definirMeta(v, mv === "" ? null : Math.max(1, Math.round(+mv) || 0) || null).then(function () { toast("Meta salva."); S.ui.alGraduar = null; if (v === S.sessao.uid) return carregarUsuario(); }).then(telaAlunos).catch(function (e) { toast(traduz(e)); });
+        break;
+      }
       case "al-aba": S.ui.alAba = v; telaAlunos(); break;
       case "al-liberar": API.liberar(v, "ativo").then(function () { toast("Aluno liberado."); telaAlunos(); }).catch(function (e) { toast(traduz(e)); }); break;
       case "al-recusar": API.liberar(v, "inativo").then(function () { toast("Cadastro recusado."); telaAlunos(); }).catch(function (e) { toast(traduz(e)); }); break;
       case "al-abrir": S.ui.alGraduar = S.ui.alGraduar === v ? null : v; telaAlunos(); break;
       case "al-salvar": {
         var f = document.getElementById("g-f").value, g = +document.getElementById("g-g").value;
-        API.graduar(v, f, g).then(function () {
+        var mEl2 = document.getElementById("g-m"), mv2 = mEl2 ? mEl2.value.trim() : "";
+        API.graduar(v, f, g).then(function () { return mv2 !== "" ? API.definirMeta(v, Math.round(+mv2) || null) : API.definirMeta(v, null); }).then(function () {
           S.ui.alGraduar = null; toast("Graduação salva. Oss!");
           if (v === S.sessao.uid) return carregarUsuario();
         }).then(telaAlunos).catch(function (e) { toast(traduz(e)); });

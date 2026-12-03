@@ -11,6 +11,13 @@ Fica em `https://triplegteam.vercel.app/app/`, no mesmo projeto do site. Os hor�
 - **Aluno:** início com faixa e próxima aula, check-in, agenda das 3 academias, evolução (aulas, semanas seguidas, calendário do mês) e conta.
 - **Professor:** chamada da aula em tempo real (atualiza a cada 20 s), marcar quem esqueceu o check-in, tirar presença errada, liberar cadastros, graduar e gerar o QR code do tatame para imprimir.
 - **Check-in** abre 60 min antes da aula e fecha 30 min depois do fim (dá para mudar em `config.js`).
+- **Metas de graduação:** o professor define a meta padrão de aulas por faixa e grau (tela Metas) e pode dar uma meta própria a cada aluno (tela Alunos). O aluno vê quantas faltam e a porcentagem.
+- **Ranking** de check-ins do mês e do ano, geral ou por academia.
+- **Cronômetro** de rola com rounds, descanso e apito.
+- **Agenda:** o aluno agenda a aula; o professor vê na chamada quem agendou e ainda não chegou.
+- **Mensalidades:** o professor gera as do mês, dá baixa e cobra pelo WhatsApp; o aluno vê e paga por Pix copia e cola (preencha a chave Pix em `config.js`).
+- **Avisos** para todas as academias ou só uma, com contador de novos no início.
+- **Posições:** biblioteca de vídeos (por enquanto com exemplos).
 
 ## Modo demonstração
 Enquanto `config.js` estiver sem as chaves, o app roda só no celular, com alunos de exemplo:
@@ -39,4 +46,4 @@ O login feito dentro do app instalado fica guardado nele. No iPhone, o app insta
 Mudou algo no app? Aumente `VERSAO` no `sw.js` para os celulares baixarem a versão nova.
 
 ## Próximas fases
-Mensalidades com Pix e cobrança no WhatsApp, avisos para os alunos, histórico de graduações e notificações.
+Vídeos de verdade enviados pelos professores, baixa automática do Pix (Asaas), loja, histórico de graduações e notificações no celular.

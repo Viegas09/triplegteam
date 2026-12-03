@@ -17,5 +17,14 @@ window.TRIPLEG_APP = {
   /* Check-in liberado de quantos minutos antes do início da aula
      até quantos minutos depois do fim. */
   checkinAntes: 60,
-  checkinDepois: 30
+  checkinDepois: 30,
+
+  /* Pix da academia para o botão "Pagar com Pix" da mensalidade.
+     Com a chave vazia, o app mostra "pague na recepção". O nome e a
+     cidade aparecem no app do banco de quem paga (sem acentos). */
+  pix: {
+    chave: "",
+    nome: "TRIPLEG TEAM",
+    cidade: "ITAPECERICA"
+  }
 };
