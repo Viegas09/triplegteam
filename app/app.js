@@ -417,7 +417,7 @@
   var FOTO_ACADEMIA = { itapecerica: "/img/hero-guilherme.jpg", juquitiba: "/img/hero-gustavo.jpg", embu: "/img/hero-giba.jpg" };
   function topo(tag, titulo, foto) {
     return '<header class="topo' + (foto ? " com-foto" : "") + '">' + (foto ? '<img class="topo-foto" src="' + esc(foto) + '" alt="">' : "") +
-      '<div class="max topo-dentro"><div class="topo-linha"><img src="/img/logo-branco.svg" alt="TripleG Team"><span class="tag">' + esc(tag) + "</span></div>" +
+      '<div class="max topo-dentro"><div class="topo-linha"><img src="/img/logo-branco.svg" alt="TripleG Team"><span class="topo-dir"><span class="tag">' + esc(tag) + '</span><button type="button" class="ajuda" data-acao="tut-abrir" aria-label="Como funciona o app">?</button></span></div>' +
       '<div class="titulo">' + (foto ? "" : bloco()) + '<h1 class="h">' + titulo + "</h1></div></div></header>";
   }
   function secao(titulo, corpo) {
@@ -1169,6 +1169,65 @@
       '<div class="form"><button type="button" class="btn" data-acao="recarregar">Já fui liberado, verificar</button><button type="button" class="btn contorno" data-acao="sair">Sair</button></div>' + blocoInstalar());
   }
 
+
+  /* ================= tutorial ================= */
+  var TUT_ALUNO = [
+    ["home", "Bem-vindo ao app", "Em 1 minuto você vê tudo o que dá para fazer aqui. Pode voltar a este guia quando quiser: é só tocar no <b>?</b> no alto de qualquer tela."],
+    ["home", "Início", "Mostra a <b>sua próxima aula</b> com o botão de check-in, quantas aulas faltam para o <b>próximo grau</b> e quantas semanas seguidas você treinou."],
+    ["cal", "Agenda", "Veja os horários da semana e toque em <b>Vou</b> para reservar sua vaga. Você também vê <b>quem mais vai</b> ao treino."],
+    ["qr", "Check-in no tatame", "Chegou na aula? Toque em <b>Check-in</b> e depois em <b>Ler QR do tatame</b>. Aponte a câmera para o QR da academia e a presença é <b>confirmada na hora</b>."],
+    ["check", "Sem QR, o professor aprova", "Se marcar presença sem ler o QR, ela fica <b>aguardando o professor</b>. Só conta para o seu grau depois que ele aprovar."],
+    ["up", "Evolução", "Suas aulas desde o último grau, a <b>meta que o professor definiu</b> para você e todo o seu histórico de treinos."],
+    ["play", "Posições", "Vídeos de técnicas separados por faixa. Assista, treine e marque como <b>estudado</b>."],
+    ["trofeu", "Ranking, cronômetro e avisos", "No Início você tem atalhos para o <b>ranking</b> de presença, o <b>cronômetro</b> de rounds e os <b>avisos</b> da academia."],
+    ["money", "Conta e mensalidade", "Em <b>Conta</b> você vê suas mensalidades e paga com o <b>Pix copia e cola</b>, sem precisar pedir a chave."],
+    ["check", "Pronto. Oss!", "Agora é treinar. Qualquer dúvida, toque no <b>?</b> no alto da tela."]
+  ];
+  var TUT_PROF = [
+    ["users", "Visão do professor", "Seu menu é diferente do aluno: <b>Início, Chamada, Alunos, Posições e Conta</b>. Aqui está o passo a passo de cada parte."],
+    ["users", "Liberar alunos", "Toda conta nova chega como <b>Aguardando</b>. Em <b>Alunos</b>, aba Aguardando, toque em <b>Liberar</b>. Só aluno liberado usa o app."],
+    ["qr", "QR do tatame", "Em <b>Chamada</b>, toque em <b>QR code do tatame</b>. Deixe na tela ou imprima e cole na parede. Quem lê esse QR tem a presença <b>confirmada na hora</b>. Se o QR vazar, toque em <b>Trocar o código</b>."],
+    ["check", "Chamada", "Mostra quem marcou presença em cada aula. Quem marcou sem QR aparece como <b>pendente</b>: você aprova ou recusa. Também mostra <b>quem agendou</b>."],
+    ["up", "Graduar e metas", "Em <b>Alunos</b>, abra um aluno para mudar <b>faixa e grau</b> e, se quiser, uma <b>meta própria</b>. As metas padrão por faixa e grau ficam em <b>Metas padrão e mensalidade</b>, no Início."],
+    ["money", "Mensalidades", "Defina valor e vencimento, toque em <b>Gerar o mês</b> e dê <b>baixa</b> quando o aluno pagar. Quem está em atraso aparece em vermelho."],
+    ["sino", "Avisos", "Publique avisos para uma unidade ou para todas. O aluno vê um número no atalho <b>Avisos</b> do Início."],
+    ["check", "Pronto. Oss!", "Este guia fica sempre no <b>?</b>, no alto de qualquer tela."]
+  ];
+  function tutChave() { return "tg_tut_" + (staff() ? "prof_" : "aluno_") + (S.sessao ? S.sessao.uid : ""); }
+  function tutPassos() { return staff() ? TUT_PROF : TUT_ALUNO; }
+  function fecharTutorial() {
+    var el = document.querySelector(".tut"); if (el) el.remove();
+    try { localStorage.setItem(tutChave(), "1"); } catch (e) {}
+    document.body.style.overflow = "";
+  }
+  function abrirTutorial(i) {
+    var passos = tutPassos(); i = Math.max(0, Math.min(passos.length - 1, i || 0));
+    var p = passos[i], ultimo = i === passos.length - 1;
+    var el = document.querySelector(".tut");
+    if (!el) {
+      el = document.createElement("div"); el.className = "tut"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Como funciona o app");
+      document.body.appendChild(el); document.body.style.overflow = "hidden";
+      el.addEventListener("click", function (ev) {
+        var b = ev.target.closest("[data-tut]");
+        if (ev.target === el) { fecharTutorial(); return; }
+        if (!b) return;
+        var t = b.getAttribute("data-tut"), n = +el.getAttribute("data-i");
+        if (t === "fechar") fecharTutorial(); else if (t === "prox") { if (n >= tutPassos().length - 1) fecharTutorial(); else abrirTutorial(n + 1); } else if (t === "volta") abrirTutorial(n - 1); else abrirTutorial(+t);
+      });
+    }
+    el.setAttribute("data-i", i);
+    el.innerHTML = '<div class="tut-cartao"><div class="tut-cima"><span class="kicker">' + (staff() ? "Guia do professor" : "Como funciona") + " · " + (i + 1) + "/" + passos.length + '</span><button type="button" class="tut-x" data-tut="fechar" aria-label="Fechar">✕</button></div>' +
+      '<div class="tut-ico">' + ico(p[0], 44, "#FFFFFF") + '</div><h2 class="h">' + p[1] + "</h2><p>" + p[2] + "</p>" +
+      '<div class="tut-pontos">' + passos.map(function (x, k) { return '<button type="button" data-tut="' + k + '" aria-label="Passo ' + (k + 1) + '"' + (k === i ? ' class="on"' : "") + "></button>"; }).join("") + "</div>" +
+      '<div class="tut-botoes">' + (i ? '<button type="button" class="btn contorno" data-tut="volta">Voltar</button>' : '<button type="button" class="btn contorno" data-tut="fechar">Pular</button>') +
+      '<button type="button" class="btn" data-tut="prox">' + (ultimo ? "Começar" : "Próximo") + "</button></div></div>";
+    var bp = el.querySelector('[data-tut="prox"]'); if (bp) bp.focus({ preventScroll: true });
+  }
+  function talvezTutorial() {
+    var visto = true; try { visto = localStorage.getItem(tutChave()) === "1"; } catch (e) {}
+    if (!visto && !document.querySelector(".tut")) setTimeout(function () { abrirTutorial(0); }, 400);
+  }
+
   /* ================= render ================= */
   var timerChamada;
   function render() {
@@ -1211,6 +1270,7 @@
       case "financeiro": telaFinanceiro(); break;
       default: telaInicio();
     }
+    if (nome === "inicio" || !nome) talvezTutorial();
   }
 
   /* ================= ações ================= */
@@ -1285,6 +1345,7 @@
     if (!b || b.tagName === "SELECT") return;
     var a = b.getAttribute("data-acao"), v = b.getAttribute("data-v");
     switch (a) {
+      case "tut-abrir": abrirTutorial(0); break;
       case "ag-unidade": S.ui.agUnidade = v; telaAgenda(); break;
       case "po-cat": S.ui.poCat = v; telaPosicoes(); break;
       case "po-faixa": S.ui.poFaixa = v; telaPosicoes(); break;
@@ -1405,7 +1466,7 @@
     }
   });
 
-  window.addEventListener("hashchange", function () { fecharLeitor(); S.ui.confirmarRemover = null; render(); });
+  window.addEventListener("hashchange", function () { fecharLeitor(); var tu = document.querySelector(".tut"); if (tu) { tu.remove(); document.body.style.overflow = ""; } S.ui.confirmarRemover = null; render(); });
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); S.ui.promptInstalar = e; var r = rota().nome; if (!S.sessao || r === "conta") render(); });
 
   /* ================= abertura ================= */
