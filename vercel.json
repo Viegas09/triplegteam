@@ -40,6 +40,22 @@
           "value": "noindex"
         }
       ]
+    },
+    {
+      "source": "/app/icons/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/app",
+      "destination": "/app/",
+      "permanent": false
     }
   ]
 }

@@ -264,10 +264,10 @@
   function ir(r) { if (location.hash === "#" + r) render(); else location.hash = r; }
 
   /* ================= telas ================= */
-  var FOTO_ACADEMIA = { itapecerica: "../img/hero-guilherme.jpg", juquitiba: "../img/hero-gustavo.jpg", embu: "../img/hero-giba.jpg" };
+  var FOTO_ACADEMIA = { itapecerica: "/img/hero-guilherme.jpg", juquitiba: "/img/hero-gustavo.jpg", embu: "/img/hero-giba.jpg" };
   function topo(tag, titulo, foto) {
     return '<header class="topo' + (foto ? " com-foto" : "") + '">' + (foto ? '<img class="topo-foto" src="' + esc(foto) + '" alt="">' : "") +
-      '<div class="max topo-dentro"><div class="topo-linha"><img src="../img/logo-branco.svg" alt="TripleG Team"><span class="tag">' + esc(tag) + "</span></div>" +
+      '<div class="max topo-dentro"><div class="topo-linha"><img src="/img/logo-branco.svg" alt="TripleG Team"><span class="tag">' + esc(tag) + "</span></div>" +
       '<div class="titulo">' + (foto ? "" : bloco()) + '<h1 class="h">' + titulo + "</h1></div></div></header>";
   }
   function secao(titulo, corpo) {
@@ -334,7 +334,7 @@
   function telaInicio() {
     var p = S.perfil, r = resumo(S.presencas, p), prox = proximaAula(p.academia), feitoHoje = r.hoje.length > 0;
     var d = new Date(), tag = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()] + " " + pad(d.getDate()) + "." + pad(d.getMonth() + 1);
-    var html = topo(tag, "Oss,<br>" + esc(primeiroNome(p.nome)), staff() ? "../img/familia-paulista-2026.jpg" : FOTO_ACADEMIA[p.academia]);
+    var html = topo(tag, "Oss,<br>" + esc(primeiroNome(p.nome)), staff() ? "/img/familia-paulista-2026.jpg" : FOTO_ACADEMIA[p.academia]);
     if (prox) {
       var acao = prox.hoje
         ? '<a class="bloco-aula-ci" href="#checkin">' + ico(feitoHoje ? "check" : "qr", 30, "#FFFFFF") + (feitoHoje ? "Outra aula" : "Check-in") + "</a>"
@@ -399,7 +399,7 @@
   }
   function telaPosicoes() {
     var profs = {}; BIB.videos.forEach(function (v) { profs[v.prof] = 1; });
-    var html = topo(BIB.videos.length + " vídeos · " + Object.keys(profs).length + " professores", "Posi-<br>ções", "../img/tatame-1.jpg");
+    var html = topo(BIB.videos.length + " vídeos · " + Object.keys(profs).length + " professores", "Posi-<br>ções", "/img/tatame-1.jpg");
     if (!bibliotecaAberta()) {
       html += secao("Chegando", '<p style="margin:0">A biblioteca de posições entra na fase 3: os professores gravam e sobem os vídeos pelo próprio app, organizados por faixa e por posição.</p>');
       pagina("posicoes", html); return;
@@ -446,7 +446,7 @@
     var dks = ["seg", "ter", "qua", "qui", "sex", "sab"], dls = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
     var aulas = aulasDoDia(un, dia), u = unidade(un);
     var pend = u.aulas.filter(function (a) { return a.pendente; }).map(function (a) { return a.turma; });
-    var html = topo("Turmas da semana", "Agenda", "../img/triptico-respeito.jpg");
+    var html = topo("Turmas da semana", "Agenda", "/img/triptico-respeito.jpg");
     html += '<section class="secao max">' + abasUnidades(un, "ag-unidade") +
       '<div class="dias">' + dks.map(function (k, i) { return '<button type="button" data-acao="ag-dia" data-v="' + k + '" aria-pressed="' + (k === dia) + '">' + dls[i] + "</button>"; }).join("") + "</div>" +
       '<span class="suave" style="font-size:14px">' + esc(u.endereco) + "</span></section>";
@@ -464,7 +464,7 @@
     S.presencas.forEach(function (p) { if (p.data === hojeISO && p.academia === un) feitas[chaveAula({ turma: p.turma, hora: p.hora })] = true; });
     var abertas = lista.filter(function (a) { return (!SERVIDOR || janelaAberta(a)) && !feitas[chaveAula(a)]; });
     if (!ui.ciSel || !lista.some(function (a) { return chaveAula(a) === ui.ciSel; })) ui.ciSel = abertas.length ? chaveAula(abertas[0]) : null;
-    var html = topo(nomeCurto(un) + " · hoje", "Check-<br>in", "../img/tatame-3.jpg");
+    var html = topo(nomeCurto(un) + " · hoje", "Check-<br>in", "/img/tatame-3.jpg");
     if (ui.ciFeito) {
       var r = resumo(S.presencas, S.perfil);
       html += '<section class="secao max"><div class="cartao-vermelho">' + ico("check", 40, "#FFFFFF") +
@@ -495,7 +495,7 @@
   function telaEvolucao() {
     var p = S.perfil, r = resumo(S.presencas, p);
     var idx = ADULTO.indexOf(p.faixa);
-    var html = topo(p.nome + (p.created_at ? " · desde " + dataCurta(p.created_at).slice(3) : ""), "Evo-<br>lução", "../img/triptico-disciplina.jpg");
+    var html = topo(p.nome + (p.created_at ? " · desde " + dataCurta(p.created_at).slice(3) : ""), "Evo-<br>lução", "/img/triptico-disciplina.jpg");
     html += '<section class="secao max">' + faixaVisual(p) + '<h2 class="h" style="font-size:34px">' + esc(faixaTexto(p)) + "</h2>";
     if (idx >= 0) {
       html += '<div class="caminho">' + ADULTO.map(function (f, i) {
@@ -653,7 +653,7 @@
 
   /* ---------- entrada, cadastro, senha ---------- */
   function entradaHTML(titulo, corpo) {
-    return '<div class="entrada">' + (SERVIDOR ? "" : avisoDemo()) + '<div class="entrada-topo"><img class="topo-foto" src="../img/hero-guilherme.jpg" alt=""><img class="logo" src="../img/logo-branco.svg" alt="TripleG Team">' +
+    return '<div class="entrada">' + (SERVIDOR ? "" : avisoDemo()) + '<div class="entrada-topo"><img class="topo-foto" src="/img/hero-guilherme.jpg" alt=""><img class="logo" src="/img/logo-branco.svg" alt="TripleG Team">' +
       '<div class="max" style="display:flex;flex-direction:column;gap:12px"><h1 class="h">' + titulo + '</h1></div></div><div class="entrada-corpo"><div class="max">' + corpo + "</div></div></div>";
   }
   function telaEntrar() {
@@ -889,6 +889,6 @@
   });
 
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+    window.addEventListener("load", function () { navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" }).catch(function () {}); });
   }
 })();

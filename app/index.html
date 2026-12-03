@@ -10,16 +10,17 @@
 <meta name="robots" content="noindex">
 
 <!-- Instalar na tela de início (iPhone e Android) -->
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="/app/manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="TripleG">
+<link rel="icon" type="image/png" sizes="192x192" href="/app/icons/icon-192.png">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/app/icons/apple-touch-icon.png">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
 
-<link rel="preload" href="../fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css">
+<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app/app.css">
 </head>
 <body>
 
@@ -36,11 +37,11 @@
 
 <div id="app" class="app" hidden></div>
 
-<script src="../js/dados.js"></script>
-<script src="config.js"></script>
-<script src="posicoes.js"></script>
-<script src="vendor/supabase.js"></script>
-<script src="vendor/qrcode.js"></script>
-<script src="app.js"></script>
+<script src="/js/dados.js"></script>
+<script src="/app/config.js"></script>
+<script src="/app/posicoes.js"></script>
+<script src="/app/vendor/supabase.js"></script>
+<script src="/app/vendor/qrcode.js"></script>
+<script src="/app/app.js"></script>
 </body>
 </html>
