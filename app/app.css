@@ -275,3 +275,11 @@ a { color: inherit; }
   .conteudo { padding: 0; }
   .h { color: #000; }
 }
+
+/* leitor de QR */
+.leitor { position: fixed; inset: 0; z-index: 60; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding: 20px 20px calc(24px + var(--base)); }
+.leitor video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.leitor-mira { position: absolute; left: 50%; top: 42%; width: min(68vw, 300px); aspect-ratio: 1; transform: translate(-50%, -50%); box-shadow: 0 0 0 100vmax rgba(0,0,0,.55); outline: 3px solid var(--vermelho); }
+.leitor-txt, .leitor-sair { position: relative; z-index: 1; }
+.leitor-txt { margin: 0; font-weight: 800; text-align: center; color: #FFF; }
+.leitor-sair { max-width: 360px; background: rgba(0,0,0,.5); }

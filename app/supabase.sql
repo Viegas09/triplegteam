@@ -241,6 +241,94 @@ create policy "apagar avisos" on public.avisos for delete using (public.is_staff
 grant execute on function public.definir_meta(uuid, int), public.ranking(date, text), public.gerar_mensalidades(text) to authenticated;
 
 -- =========================================================
+-- 9. CHECK-IN SÓ PELO QR DO TATAME (sem QR, o professor aprova)
+-- =========================================================
+alter table public.presencas add column if not exists status text not null default 'confirmada';
+do $$ begin
+  alter table public.presencas add constraint presenca_status check (status in ('confirmada', 'pendente'));
+exception when duplicate_object then null; end $$;
+
+-- código secreto do QR de cada academia: só o servidor lê
+create table if not exists public.qr_tokens (
+  academia   text primary key,
+  token      text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.qr_tokens enable row level security;  -- sem políticas: ninguém lê direto
+revoke all on public.qr_tokens from anon, authenticated;
+
+-- o aluno não grava presença direto: só pelo check-in abaixo
+drop policy if exists "marcar presenca" on public.presencas;
+create policy "marcar presenca" on public.presencas for insert with check (public.is_staff());
+drop policy if exists "aprovar presenca" on public.presencas;
+create policy "aprovar presenca" on public.presencas for update using (public.is_staff()) with check (public.is_staff());
+
+create or replace function public.fazer_checkin(p_academia text, p_turma text, p_hora text, p_token text default null) returns text
+language plpgsql security definer set search_path = public as $$
+declare st text; hoje date := (now() at time zone 'America/Sao_Paulo')::date;
+begin
+  if not public.is_ativo() then raise exception 'Seu acesso ainda não foi liberado.'; end if;
+  st := case when p_token is not null and exists (select 1 from qr_tokens where academia = p_academia and token = p_token)
+             then 'confirmada' else 'pendente' end;
+  insert into presencas (aluno_id, academia, turma, hora, data, status)
+  values (auth.uid(), p_academia, p_turma, p_hora, hoje, st)
+  on conflict (aluno_id, data, turma, hora)
+  do update set status = case when excluded.status = 'confirmada' then 'confirmada' else presencas.status end;
+  return (select status from presencas where aluno_id = auth.uid() and data = hoje and turma = p_turma and hora = p_hora);
+end;
+$$;
+
+create or replace function public.aprovar_presenca(presenca bigint, aprovar boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_staff() then raise exception 'Só professores podem aprovar.'; end if;
+  if aprovar then update presencas set status = 'confirmada', marcado_por = auth.uid() where id = presenca;
+  else delete from presencas where id = presenca and status = 'pendente'; end if;
+end;
+$$;
+
+create or replace function public.token_qr(unidade text) returns text
+language plpgsql security definer set search_path = public as $$
+declare t text;
+begin
+  if not public.is_staff() then raise exception 'Só professores podem ver o QR.'; end if;
+  select token into t from qr_tokens where academia = unidade;
+  if t is null then
+    t := substr(md5(random()::text || clock_timestamp()::text || unidade), 1, 16);
+    insert into qr_tokens (academia, token) values (unidade, t);
+  end if;
+  return t;
+end;
+$$;
+
+create or replace function public.trocar_token_qr(unidade text) returns text
+language plpgsql security definer set search_path = public as $$
+declare t text := substr(md5(random()::text || clock_timestamp()::text || unidade), 1, 16);
+begin
+  if not public.is_staff() then raise exception 'Só professores podem trocar o QR.'; end if;
+  insert into qr_tokens (academia, token) values (unidade, t)
+  on conflict (academia) do update set token = excluded.token, updated_at = now();
+  return t;
+end;
+$$;
+
+-- ranking conta só presença confirmada
+create or replace function public.ranking(desde date, unidade text default null)
+returns table (aluno_id uuid, nome text, faixa text, grau int, academia text, total bigint)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.nome, p.faixa, p.grau, p.academia, count(*)::bigint
+  from presencas pr join profiles p on p.id = pr.aluno_id
+  where public.is_ativo() and pr.status = 'confirmada' and pr.data >= desde and p.status = 'ativo' and p.papel = 'aluno'
+    and (unidade is null or pr.academia = unidade)
+  group by p.id, p.nome, p.faixa, p.grau, p.academia
+  order by count(*) desc, p.nome
+  limit 100;
+$$;
+
+grant execute on function public.fazer_checkin(text, text, text, text), public.aprovar_presenca(bigint, boolean),
+  public.token_qr(text), public.trocar_token_qr(text) to authenticated;
+
+-- =========================================================
 -- 7. PRIMEIRO ADMINISTRADOR (rode depois que o Giba criar a conta no app)
 -- Troque o e-mail e rode só estas duas linhas:
 --

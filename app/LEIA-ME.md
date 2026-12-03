@@ -10,6 +10,7 @@ Fica em `https://triplegteam.vercel.app/app/`, no mesmo projeto do site. Os hor�
 - **Esqueci a senha:** chega um link por e-mail para criar outra.
 - **Aluno:** início com faixa e próxima aula, check-in, agenda das 3 academias, evolução (aulas, semanas seguidas, calendário do mês) e conta.
 - **Professor:** chamada da aula em tempo real (atualiza a cada 20 s), marcar quem esqueceu o check-in, tirar presença errada, liberar cadastros, graduar e gerar o QR code do tatame para imprimir.
+- **Check-in só pelo QR do tatame:** o aluno escaneia o QR com o leitor de dentro do app (Check-in → Escanear QR) e a presença é confirmada na hora. Sem o QR, vira um pedido que o professor aprova ou recusa na chamada. Cada academia tem um código secreto; o professor pode trocar se o QR impresso vazar. Metas e ranking contam só presença confirmada.
 - **Check-in** abre 60 min antes da aula e fecha 30 min depois do fim (dá para mudar em `config.js`).
 - **Metas de graduação:** o professor define a meta padrão de aulas por faixa e grau (tela Metas) e pode dar uma meta própria a cada aluno (tela Alunos). O aluno vê quantas faltam e a porcentagem.
 - **Ranking** de check-ins do mês e do ano, geral ou por academia.

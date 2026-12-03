@@ -131,16 +131,19 @@
       perfil: function (uid) { return sb.from("profiles").select("*").eq("id", uid).single().then(ok); },
       meusDados: function (uid, d) { return sb.from("profiles").update({ nome: d.nome, telefone: d.telefone }).eq("id", uid).then(ok); },
       presencas: function (uid) { return sb.from("presencas").select("*").eq("aluno_id", uid).order("data", { ascending: false }).limit(2000).then(ok); },
-      marcar: function (uid, a, data) {
-        return sb.from("presencas").insert({ aluno_id: uid, academia: a.unidade, turma: a.turma, hora: a.hora, data: data }).then(ok);
+      marcar: function (uid, a, data, token) {
+        return sb.rpc("fazer_checkin", { p_academia: a.unidade, p_turma: a.turma, p_hora: a.hora, p_token: token || null }).then(ok);
       },
+      aprovar: function (id, sim) { return sb.rpc("aprovar_presenca", { presenca: id, aprovar: sim }).then(ok); },
+      qrToken: function (un) { return sb.rpc("token_qr", { unidade: un }).then(ok); },
+      trocarQr: function (un) { return sb.rpc("trocar_token_qr", { unidade: un }).then(ok); },
       marcarPor: function (alunoId, a, data, profId) {
-        return sb.from("presencas").insert({ aluno_id: alunoId, academia: a.unidade, turma: a.turma, hora: a.hora, data: data, marcado_por: profId }).then(ok);
+        return sb.from("presencas").insert({ aluno_id: alunoId, academia: a.unidade, turma: a.turma, hora: a.hora, data: data, marcado_por: profId, status: "confirmada" }).then(ok);
       },
       chamada: function (a, data) {
-        return sb.from("presencas").select("id, created_at, marcado_por, aluno_id, aluno:profiles!presencas_aluno_id_fkey(nome, faixa, grau)")
+        return sb.from("presencas").select("id, created_at, marcado_por, status, aluno_id, aluno:profiles!presencas_aluno_id_fkey(nome, faixa, grau)")
           .eq("academia", a.unidade).eq("data", data).eq("turma", a.turma).eq("hora", a.hora).order("created_at").then(ok)
-          .then(function (rows) { return rows.map(function (r) { return { id: r.id, aluno_id: r.aluno_id, nome: r.aluno ? r.aluno.nome : "", faixa: r.aluno ? r.aluno.faixa : "branca", grau: r.aluno ? r.aluno.grau : 0, created_at: r.created_at, marcado_por: r.marcado_por }; }); });
+          .then(function (rows) { return rows.map(function (r) { return { id: r.id, aluno_id: r.aluno_id, nome: r.aluno ? r.aluno.nome : "", faixa: r.aluno ? r.aluno.faixa : "branca", grau: r.aluno ? r.aluno.grau : 0, created_at: r.created_at, marcado_por: r.marcado_por, status: r.status }; }); });
       },
       remover: function (id) { return sb.from("presencas").delete().eq("id", id).then(ok); },
       alunos: function () { return sb.from("profiles").select("*").order("nome").then(ok); },
@@ -224,6 +227,7 @@
       if (mudou) guardar(db);
       return db;
     };
+    var novoToken = function () { var c = "abcdefghijkmnpqrstuvwxyz23456789", t = ""; for (var i = 0; i < 12; i++) t += c.charAt(Math.floor(Math.random() * c.length)); return t; };
     var acha = function (db, id) { for (var i = 0; i < db.profiles.length; i++) if (db.profiles[i].id === id) return db.profiles[i]; return null; };
     var publico = function (p) { var c = {}; for (var k in p) if (k !== "senha") c[k] = p[k]; return c; };
     var espera = function (v) { return new Promise(function (r) { setTimeout(function () { r(v); }, 120); }); };
@@ -255,18 +259,27 @@
       perfil: function (uid) { var p = acha(carregar(), uid); return p ? espera(publico(p)) : falha("Perfil não encontrado"); },
       meusDados: function (uid, d) { var db = carregar(), p = acha(db, uid); p.nome = d.nome; p.telefone = d.telefone; guardar(db); return espera(true); },
       presencas: function (uid) { return espera(carregar().presencas.filter(function (x) { return x.aluno_id === uid; }).sort(function (a, b) { return a.data < b.data ? 1 : -1; })); },
-      marcar: function (uid, a, data, por) {
+      marcar: function (uid, a, data, token, por) {
+        var db = carregar(); db.qr = db.qr || {};
+        var st = por || (token && db.qr[a.unidade] && db.qr[a.unidade] === token) ? "confirmada" : "pendente";
+        var ja = db.presencas.filter(function (x) { return x.aluno_id === uid && x.data === data && x.turma === a.turma && x.hora === a.hora; })[0];
+        if (ja) { if (st === "confirmada") ja.status = "confirmada"; guardar(db); return espera(ja.status || "confirmada"); }
+        db.presencas.push({ id: db.seq++, aluno_id: uid, academia: a.unidade, turma: a.turma, hora: a.hora, data: data, created_at: new Date().toISOString(), marcado_por: por || null, status: st });
+        guardar(db); return espera(st);
+      },
+      marcarPor: function (alunoId, a, data, profId) { return API.marcar(alunoId, a, data, null, profId); },
+      aprovar: function (id, sim) {
         var db = carregar();
-        var dup = db.presencas.some(function (x) { return x.aluno_id === uid && x.data === data && x.turma === a.turma && x.hora === a.hora; });
-        if (dup) return falha("duplicate 23505");
-        db.presencas.push({ id: db.seq++, aluno_id: uid, academia: a.unidade, turma: a.turma, hora: a.hora, data: data, created_at: new Date().toISOString(), marcado_por: por || null });
+        if (sim) db.presencas.forEach(function (x) { if (x.id === id) x.status = "confirmada"; });
+        else db.presencas = db.presencas.filter(function (x) { return x.id !== id; });
         guardar(db); return espera(true);
       },
-      marcarPor: function (alunoId, a, data, profId) { return API.marcar(alunoId, a, data, profId); },
+      qrToken: function (un) { var db = carregar(); db.qr = db.qr || {}; if (!db.qr[un]) { db.qr[un] = novoToken(); guardar(db); } return espera(db.qr[un]); },
+      trocarQr: function (un) { var db = carregar(); db.qr = db.qr || {}; db.qr[un] = novoToken(); guardar(db); return espera(db.qr[un]); },
       chamada: function (a, data) {
         var db = carregar();
         return espera(db.presencas.filter(function (x) { return x.academia === a.unidade && x.data === data && x.turma === a.turma && x.hora === a.hora; })
-          .map(function (x) { var p = acha(db, x.aluno_id) || {}; return { id: x.id, aluno_id: x.aluno_id, nome: p.nome, faixa: p.faixa, grau: p.grau, created_at: x.created_at, marcado_por: x.marcado_por }; }));
+          .map(function (x) { var p = acha(db, x.aluno_id) || {}; return { id: x.id, aluno_id: x.aluno_id, nome: p.nome, faixa: p.faixa, grau: p.grau, created_at: x.created_at, marcado_por: x.marcado_por, status: x.status || "confirmada" }; }));
       },
       remover: function (id) { var db = carregar(); db.presencas = db.presencas.filter(function (x) { return x.id !== id; }); guardar(db); return espera(true); },
       alunos: function () { return espera(carregar().profiles.map(publico).sort(function (a, b) { return a.nome.localeCompare(b.nome); })); },
@@ -280,7 +293,7 @@
   /* ================= dados novos: metas, ranking, agenda, mensalidades, avisos ================= */
   function contarRanking(rows, desde, unidadeId, perfis) {
     var cont = {};
-    rows.forEach(function (x) { if (x.data >= desde && (!unidadeId || x.academia === unidadeId)) cont[x.aluno_id] = (cont[x.aluno_id] || 0) + 1; });
+    rows.forEach(function (x) { if (x.status !== "pendente" && x.data >= desde && (!unidadeId || x.academia === unidadeId)) cont[x.aluno_id] = (cont[x.aluno_id] || 0) + 1; });
     return Object.keys(cont).map(function (id) { var p = perfis[id] || {}; return { aluno_id: id, nome: p.nome || "", faixa: p.faixa || "branca", grau: p.grau || 0, academia: p.academia, total: cont[id] }; })
       .sort(function (a, b) { return b.total - a.total || a.nome.localeCompare(b.nome); });
   }
@@ -377,7 +390,7 @@
     var h = location.hash.replace(/^#\/?/, "");
     if (/access_token|error_description|type=recovery/.test(h)) return { nome: "espera", arg: "" };
     var p = h.split("/");
-    return { nome: p[0] || "", arg: decodeURIComponent(p[1] || "") };
+    return { nome: p[0] || "", arg: decodeURIComponent(p[1] || ""), arg2: decodeURIComponent(p[2] || "") };
   }
   function ir(r) { if (location.hash === "#" + r) render(); else location.hash = r; }
 
@@ -434,6 +447,7 @@
 
   /* ---------- números do aluno ---------- */
   function resumo(pres, perfil) {
+    var todas = pres; pres = pres.filter(function (p) { return p.status !== "pendente"; });
     var hoje = new Date(), seg = segunda(hoje), dias = {}, desde = perfil.grau_desde || "0000";
     pres.forEach(function (p) { dias[p.data] = true; });
     var semana = [];
@@ -452,7 +466,8 @@
       desdeGrau: pres.filter(function (p) { return p.data >= desde; }).length,
       noMes: pres.filter(function (p) { return p.data.slice(0, 7) === mesPref; }).length,
       semana: semana, nestaSemana: nesta, sequencia: seq, dias: dias,
-      hoje: pres.filter(function (p) { return p.data === dataISO(hoje); })
+      hoje: todas.filter(function (p) { return p.data === dataISO(hoje); }),
+      pendentes: todas.filter(function (p) { return p.status === "pendente"; }).length
     };
   }
 
@@ -485,7 +500,7 @@
       html += '<section class="max" style="padding:0 20px"><div class="bloco-aula' + (feitoHoje ? " feito" : "") + '"><div class="bloco-aula-info">' +
         '<span class="kicker">' + esc(prox.quando) + " · " + esc(nomeCurto(p.academia)) + "</span>" +
         '<span class="h">' + esc(prox.aula.hora) + '</span><span class="t">' + esc(prox.aula.turma) + "</span>" +
-        (feitoHoje ? '<span style="font-size:13px;font-weight:700">' + ico("check", 14, "#FFFFFF") + " Presença de hoje: " + esc(r.hoje[0].turma) + " " + esc(r.hoje[0].hora) + "</span>" : "") +
+        (feitoHoje ? '<span style="font-size:13px;font-weight:700">' + ico("check", 14, "#FFFFFF") + (r.hoje[0].status === "pendente" ? " Aguardando o professor: " : " Presença de hoje: ") + esc(r.hoje[0].turma) + " " + esc(r.hoje[0].hora) + "</span>" : "") +
         "</div>" + acao + "</div></section>";
     }
     var meta = metaDe(p);
@@ -628,39 +643,103 @@
     pagina(staff() ? "inicio" : "inicio", html);
   }
 
+  function tokenDe(un) { return S.ui.ciToken && S.ui.ciToken.un === un ? S.ui.ciToken.tok : null; }
   function telaCheckin(arg) {
     var ui = S.ui, un = ui.ciUnidade || (arg && unidade(arg).id) || S.perfil.academia;
-    var hojeISO = dataISO(), lista = aulasDoDia(un, DK[new Date().getDay()]);
+    var hojeISO = dataISO(), lista = aulasDoDia(un, DK[new Date().getDay()]), tok = tokenDe(un);
     var feitas = {};
-    S.presencas.forEach(function (p) { if (p.data === hojeISO && p.academia === un) feitas[chaveAula({ turma: p.turma, hora: p.hora })] = true; });
-    var abertas = lista.filter(function (a) { return (!SERVIDOR || janelaAberta(a)) && !feitas[chaveAula(a)]; });
+    S.presencas.forEach(function (p) { if (p.data === hojeISO && p.academia === un) feitas[chaveAula({ turma: p.turma, hora: p.hora })] = p.status || "confirmada"; });
+    var abertas = lista.filter(function (a) { return (!SERVIDOR || janelaAberta(a)) && feitas[chaveAula(a)] !== "confirmada"; });
     if (!ui.ciSel || !lista.some(function (a) { return chaveAula(a) === ui.ciSel; })) ui.ciSel = abertas.length ? chaveAula(abertas[0]) : null;
     var html = topo(nomeCurto(un) + " · hoje", "Check-<br>in", "/img/tatame-3.jpg");
     if (ui.ciFeito) {
-      var r = resumo(S.presencas, S.perfil);
-      html += '<section class="secao max"><div class="cartao-vermelho">' + ico("check", 40, "#FFFFFF") +
-        '<h2 class="h">Presença confirmada. Oss!</h2><span>' + esc(ui.ciFeito) + "</span></div>" +
-        '<p style="margin:0">Você já soma <strong>' + r.desdeGrau + " aulas</strong> desde o último grau" + (r.sequencia > 1 ? " e <strong>" + r.sequencia + " semanas</strong> seguidas treinando" : "") + ". Bom treino!</p>" +
+      var r = resumo(S.presencas, S.perfil), ok = ui.ciFeito.status === "confirmada";
+      html += '<section class="secao max"><div class="cartao-vermelho" style="' + (ok ? "" : "background:var(--fundo2)") + '">' + ico(ok ? "check" : "relogio", 40, "#FFFFFF") +
+        '<h2 class="h">' + (ok ? "Presença confirmada. Oss!" : "Pedido enviado ao professor") + "</h2><span>" + esc(ui.ciFeito.texto) + "</span></div>" +
+        (ok ? '<p style="margin:0">Você já soma <strong>' + r.desdeGrau + " aulas</strong> desde o último grau" + (r.sequencia > 1 ? " e <strong>" + r.sequencia + " semanas</strong> seguidas treinando" : "") + ". Bom treino!</p>"
+          : '<p style="margin:0">Sem o QR do tatame, a presença só conta depois que o professor aprovar na chamada. Se ainda estiver na academia, escaneie o QR que ela é confirmada na hora.</p><button type="button" class="btn" data-acao="ci-escanear">' + ico("qr", 20, "#FFFFFF") + "Escanear QR do tatame</button>") +
         '<a class="btn contorno" href="#inicio">Voltar ao início</a></section>';
       pagina(staff() ? "inicio" : "checkin", html);
       return;
     }
-    html += '<section class="secao max">' + abasUnidades(un, "ci-unidade") + "<strong>Em qual aula você está?</strong>";
+    html += '<section class="secao max">' + abasUnidades(un, "ci-unidade");
+    if (tok) html += '<div class="item" style="background:var(--fundo2);padding:12px 14px;border:0"><div><span class="t">' + ico("check", 16) + " QR do tatame lido</span><span class=\"s\">Sua presença é confirmada na hora.</span></div></div>";
+    html += "<strong>Em qual aula você está?</strong>";
     if (!lista.length) {
       html += '<p class="vazio">Hoje não tem aula nesta academia.</p>';
     } else {
       html += lista.map(function (a) {
         var k = chaveAula(a), feita = feitas[k], aberta = !SERVIDOR || janelaAberta(a);
-        var sub = feita ? "presença já marcada ✓" : aberta ? "até " + a.fim : (agoraMin() < minutos(a.hora) ? "abre " + ANTES + " min antes" : "encerrada");
-        return '<button type="button" class="escolha" data-acao="ci-sel" data-v="' + esc(k) + '" aria-pressed="' + (ui.ciSel === k) + '"' + (feita || !aberta ? " disabled" : "") + '><span class="h">' + esc(a.hora) +
+        var sub = feita === "confirmada" ? "presença confirmada ✓" : feita === "pendente" ? "aguardando o professor" : aberta ? "até " + a.fim : (agoraMin() < minutos(a.hora) ? "abre " + ANTES + " min antes" : "encerrada");
+        return '<button type="button" class="escolha" data-acao="ci-sel" data-v="' + esc(k) + '" aria-pressed="' + (ui.ciSel === k) + '"' + (feita === "confirmada" || !aberta ? " disabled" : "") + '><span class="h">' + esc(a.hora) +
           '</span><span style="display:flex;flex-direction:column;gap:2px"><strong>' + esc(a.turma) + '</strong><span class="suave" style="font-size:13px">' + esc(sub) + '</span></span><span class="marca" aria-hidden="true"></span></button>';
       }).join("");
-      html += '<button type="button" class="btn" data-acao="ci-confirmar"' + (ui.ciSel ? "" : " disabled") + ">Confirmar presença</button>";
+      if (tok) {
+        html += '<button type="button" class="btn" data-acao="ci-confirmar"' + (ui.ciSel ? "" : " disabled") + ">Confirmar presença</button>";
+      } else {
+        html += '<button type="button" class="btn" data-acao="ci-escanear"' + (ui.ciSel ? "" : " disabled") + ">" + ico("qr", 20, "#FFFFFF") + "Escanear QR do tatame</button>" +
+          '<button type="button" class="btn contorno" data-acao="ci-confirmar"' + (ui.ciSel ? "" : " disabled") + ">Estou sem o QR: pedir ao professor</button>" +
+          '<p class="suave" style="font-size:13px;margin:0">Com o QR, a presença conta na hora. Sem ele, o professor precisa aprovar na chamada.</p>';
+      }
       if (!SERVIDOR) html += '<p class="suave" style="font-size:13px;margin:0">No modo demonstração qualquer aula de hoje fica liberada. No app ligado, o check-in abre ' + ANTES + " min antes da aula e fecha " + DEPOIS + " min depois.</p>";
     }
-    html += '<div class="erro" id="ci-erro" role="alert" hidden></div>';
-    html += '<div style="display:flex;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--fio);margin-top:4px">' + ico("qr", 36) + '<span class="suave" style="font-size:14px">Na academia, aponte a câmera para o QR code da entrada do tatame. Ele abre esta tela já na academia certa.</span></div></section>';
+    html += '<div class="erro" id="ci-erro" role="alert" hidden></div></section>';
     pagina(staff() ? "inicio" : "checkin", html);
+  }
+
+  /* ---------- leitor de QR (câmera dentro do app) ---------- */
+  var LEITOR = null;
+  function fecharLeitor() {
+    if (!LEITOR) return;
+    LEITOR.parar = true;
+    try { LEITOR.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    if (LEITOR.el) LEITOR.el.remove();
+    LEITOR = null;
+  }
+  function abrirLeitor(aoLer) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.jsQR) { toast("Este celular não deixou abrir a câmera aqui. Use o botão de pedir ao professor."); return; }
+    var el = document.createElement("div");
+    el.className = "leitor";
+    el.innerHTML = '<video playsinline muted></video><div class="leitor-mira" aria-hidden="true"></div><p class="leitor-txt">Aponte para o QR code da entrada do tatame</p><button type="button" class="btn contorno leitor-sair">Cancelar</button>';
+    document.body.appendChild(el);
+    LEITOR = { el: el, parar: false };
+    el.querySelector(".leitor-sair").addEventListener("click", fecharLeitor);
+    var video = el.querySelector("video"), cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then(function (stream) {
+      if (!LEITOR) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      LEITOR.stream = stream; video.srcObject = stream; video.play().catch(function () {});
+      var passo = function () {
+        if (!LEITOR || LEITOR.parar) return;
+        if (video.readyState >= 2 && video.videoWidth) {
+          var w = 480, h = Math.round(video.videoHeight * w / video.videoWidth);
+          cv.width = w; cv.height = h; cx.drawImage(video, 0, 0, w, h);
+          var r = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" });
+          if (r && r.data) {
+            var m = /#checkin\/([a-z]+)\/([A-Za-z0-9]+)/.exec(r.data);
+            if (m) { if (navigator.vibrate) navigator.vibrate(80); fecharLeitor(); aoLer(m[1], m[2]); return; }
+            el.querySelector(".leitor-txt").textContent = "Esse QR não é o do check-in da TripleG";
+          }
+        }
+        requestAnimationFrame(passo);
+      };
+      requestAnimationFrame(passo);
+    }).catch(function () { fecharLeitor(); toast("Sem acesso à câmera. Libere a câmera para o app nas configurações ou peça ao professor."); });
+  }
+  function confirmarCheckin(botao) {
+    var un = S.ui.ciUnidade || S.perfil.academia;
+    var aula = aulasDoDia(un, DK[new Date().getDay()]).filter(function (x) { return chaveAula(x) === S.ui.ciSel; })[0];
+    if (!aula) return;
+    if (botao) { botao.disabled = true; botao.textContent = "Enviando…"; }
+    API.marcar(S.sessao.uid, aula, dataISO(), tokenDe(un)).then(function (st) {
+      S.ui.ciFeito = { status: st === "confirmada" ? "confirmada" : "pendente", texto: aula.turma + " das " + aula.hora + " · " + nomeCurto(un) + " · " + hojeTexto().toLowerCase() };
+      return API.presencas(S.sessao.uid);
+    }).then(function (p) {
+      S.presencas = p || []; telaCheckin();
+      if (navigator.vibrate) navigator.vibrate(60);
+    }).catch(function (e) {
+      if (botao) { botao.disabled = false; botao.textContent = "Tentar de novo"; }
+      var er = document.getElementById("ci-erro"); if (er) { er.textContent = traduz(e); er.hidden = false; } else toast(traduz(e));
+    });
   }
 
   function telaEvolucao() {
@@ -693,7 +772,7 @@
     html += '<section class="secao max"><a class="btn contorno" href="#ranking">' + ico("trofeu", 20) + "Ver o ranking</a></section>";
     var ult = S.presencas.slice(0, 8);
     html += secao("Últimos treinos", '<div class="lista">' + (ult.length ? ult.map(function (x) {
-      return '<div class="item"><div><span class="t">' + esc(x.turma) + " · " + esc(x.hora) + '</span><span class="s">' + esc(nomeCurto(x.academia)) + (x.marcado_por ? " · marcado pelo professor" : "") + "</span></div><strong>" + dataCurta(x.data).slice(0, 5) + "</strong></div>";
+      return '<div class="item"><div><span class="t">' + esc(x.turma) + " · " + esc(x.hora) + '</span><span class="s">' + esc(nomeCurto(x.academia)) + (x.status === "pendente" ? " · aguardando o professor" : x.marcado_por ? " · marcado pelo professor" : "") + "</span></div><strong>" + dataCurta(x.data).slice(0, 5) + "</strong></div>";
     }).join("") : '<p class="vazio">Seu primeiro check-in aparece aqui.</p>') + "</div>");
     html += '<div style="height:12px"></div>';
     pagina("evolucao", html);
@@ -771,16 +850,24 @@
     var alvo = document.getElementById("ch-lista");
     if (!alvo || !aula) return;
     Promise.all([API.chamada(aula, data), S.ui.alunosCache ? Promise.resolve(S.ui.alunosCache) : API.alunos(), API.agendados(aula, data).catch(function () { return []; })]).then(function (r) {
-      var pres = r[0], todos = r[1], ags = r[2]; S.ui.alunosCache = todos;
+      var todasP = r[0], todos = r[1], ags = r[2]; S.ui.alunosCache = todos;
+      var pend = todasP.filter(function (p) { return p.status === "pendente"; }), pres = todasP.filter(function (p) { return p.status !== "pendente"; });
       if (!document.getElementById("ch-lista")) return;
-      var ids = {}; pres.forEach(function (p) { ids[p.aluno_id] = true; });
+      var ids = {}; todasP.forEach(function (p) { ids[p.aluno_id] = true; });
       var fora = todos.filter(function (a) { return a.status === "ativo" && a.academia === aula.unidade && !ids[a.id]; });
       var h = '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span class="h" style="font-size:44px">' + pres.length +
         '<span style="font-size:22px;color:var(--suave)"> presentes</span></span><button type="button" class="mini" data-acao="ch-atualizar">Atualizar</button></div>' +
         '<span class="suave" style="font-size:14px">' + esc(aula.turma + " · " + aula.hora + " às " + aula.fim) + ". A lista atualiza sozinha a cada 20 segundos.</span>";
+      if (pend.length) {
+        h += '<div class="caixa" style="border-color:var(--vermelho)"><strong>' + pend.length + (pend.length === 1 ? " pedido sem QR" : " pedidos sem QR") + '</strong><span class="suave" style="font-size:13px;margin-top:-6px">Confira se a pessoa está no tatame antes de aprovar.</span>' +
+          pend.map(function (p) {
+            return '<div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center"><div style="display:flex;align-items:center;gap:10px">' + chip(p.faixa) + '<div style="display:flex;flex-direction:column"><span class="t">' + esc(p.nome) + '</span><span class="s">pediu às ' + horaDe(p.created_at) + "</span></div></div>" +
+              '<button type="button" class="mini vermelho" data-acao="ch-aprovar" data-v="' + p.id + '">Aprovar</button><button type="button" class="mini" data-acao="ch-recusar" data-v="' + p.id + '">Recusar</button></div>';
+          }).join("") + "</div>";
+      }
       h += '<div class="lista">' + (pres.length ? pres.map(function (p) {
         return '<div class="item"><div style="flex-direction:row;align-items:center;gap:12px">' + chip(p.faixa) + '<div style="display:flex;flex-direction:column;gap:2px"><span class="t">' + esc(p.nome) +
-          '</span><span class="s">' + (p.marcado_por ? "marcado pelo professor" : "check-in pelo app às " + horaDe(p.created_at)) + "</span></div></div>" +
+          '</span><span class="s">' + (p.marcado_por ? "marcado pelo professor" : "QR do tatame às " + horaDe(p.created_at)) + "</span></div></div>" +
           '<button type="button" class="mini" data-acao="ch-remover" data-v="' + p.id + '">' + (S.ui.confirmarRemover === p.id ? "Confirmar" : "Tirar") + "</button></div>";
       }).join("") : '<p class="vazio">Ninguém marcou presença ainda.</p>') + "</div>";
       var faltam = ags.filter(function (g) { return !ids[g.aluno_id]; });
@@ -800,14 +887,20 @@
 
   function telaQR(arg) {
     var u = unidade(arg || S.perfil.academia);
-    var url = location.origin + location.pathname + "#checkin/" + u.id;
-    var svg = "";
-    try { var q = window.qrcode(0, "M"); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 8, margin: 2, scalable: true }); } catch (e) { svg = "<p>" + esc(url) + "</p>"; }
     var html = topo(u.nome, "QR do tatame");
-    html += '<section class="secao max"><div class="qr">' + svg + '</div><h2 class="h" style="font-size:34px;text-align:center">Check-in TripleG · ' + esc(nomeCurto(u.id)) + "</h2>" +
-      '<p class="suave" style="margin:0;text-align:center">Aponte a câmera do celular. O app abre já na tela de check-in desta academia.</p>' +
-      '<button type="button" class="btn nao-imprime" data-acao="imprimir">Imprimir</button><a class="btn contorno nao-imprime" href="#chamada">Voltar para a chamada</a></section>';
+    html += '<section class="secao max" id="qr-corpo"><p class="vazio">Gerando…</p></section>';
     pagina("chamada", html);
+    API.qrToken(u.id).then(function (tok) {
+      var alvo = document.getElementById("qr-corpo"); if (!alvo) return;
+      var url = location.origin + location.pathname + "#checkin/" + u.id + "/" + tok, svg = "";
+      try { var q = window.qrcode(0, "M"); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 8, margin: 2, scalable: true }); } catch (e) { svg = "<p>" + esc(url) + "</p>"; }
+      alvo.innerHTML = '<div class="qr">' + svg + '</div><h2 class="h" style="font-size:34px;text-align:center">Check-in TripleG · ' + esc(nomeCurto(u.id)) + "</h2>" +
+        '<p class="suave" style="margin:0;text-align:center">No app: Check-in → Escanear QR do tatame. Quem escaneia tem a presença confirmada na hora.</p>' +
+        '<button type="button" class="btn nao-imprime" data-acao="imprimir">Imprimir</button>' +
+        '<button type="button" class="btn contorno nao-imprime" data-acao="qr-trocar" data-v="' + u.id + '">' + (S.ui.trocarQr === u.id ? "Confirmar: o QR impresso para de valer" : "Trocar o código") + "</button>" +
+        '<p class="suave nao-imprime" style="font-size:13px;margin:0">Troque se alguém tirar foto do QR e marcar presença de casa. Depois de trocar, imprima de novo.</p>' +
+        '<a class="btn contorno nao-imprime" href="#chamada">Voltar para a chamada</a>';
+    }).catch(function (e) { var alvo = document.getElementById("qr-corpo"); if (alvo) alvo.innerHTML = '<p class="erro">' + esc(traduz(e)) + "</p>"; });
   }
 
   function telaAlunos() {
@@ -1043,14 +1136,17 @@
     if (r.nome === "espera") return;
     if (S.recuperando) { telaNovaSenha(); return; }
     if (!S.sessao || !S.perfil) {
-      if (r.nome === "checkin") S.depoisDoLogin = "checkin/" + r.arg;
+      if (r.nome === "checkin") S.depoisDoLogin = "checkin/" + r.arg + (r.arg2 ? "/" + r.arg2 : "");
       if (r.nome === "criar") telaCriar(); else if (r.nome === "esqueci") telaEsqueci(); else telaEntrar();
       return;
     }
     if (S.perfil.status !== "ativo") { telaPendente(); return; }
     if (S.depoisDoLogin) { var d = S.depoisDoLogin; S.depoisDoLogin = null; location.hash = d; return; }
     var nome = r.nome;
-    if (nome === "checkin" && r.arg) S.ui.ciUnidade = unidade(r.arg).id;
+    if (nome === "checkin" && r.arg) {
+      S.ui.ciUnidade = unidade(r.arg).id;
+      if (r.arg2) { S.ui.ciToken = { un: S.ui.ciUnidade, tok: r.arg2 }; history.replaceState(null, "", location.pathname + "#checkin/" + S.ui.ciUnidade); }
+    }
     if (nome !== "checkin") S.ui.ciFeito = null;
     if (!staff() && (nome === "chamada" || nome === "alunos" || nome === "qr" || nome === "metas" || nome === "financeiro")) nome = "inicio";
     if (nome !== "cronometro" && !TM.rodando) clearInterval(TM.timer);
@@ -1154,24 +1250,25 @@
       case "po-estudado": { var marcou = marcaEstudado(v); toast(marcou ? "Marcado como estudado. Oss!" : "Desmarcado."); telaVideo(v); break; }
       case "po-play": toast("Vídeo de exemplo: o vídeo de verdade entra aqui na fase 3."); break;
       case "ag-dia": S.ui.agDia = v; telaAgenda(); break;
-      case "ci-unidade": S.ui.ciUnidade = v; S.ui.ciSel = null; telaCheckin(); break;
+      case "ci-unidade": S.ui.ciUnidade = v; S.ui.ciSel = null; S.ui.ciFeito = null; telaCheckin(); break;
       case "ci-sel": S.ui.ciSel = v; telaCheckin(); break;
-      case "ci-confirmar": {
-        var un = S.ui.ciUnidade || S.perfil.academia;
-        var aula = aulasDoDia(un, DK[new Date().getDay()]).filter(function (x) { return chaveAula(x) === S.ui.ciSel; })[0];
-        if (!aula) return;
-        b.disabled = true; b.textContent = "Confirmando…";
-        API.marcar(S.sessao.uid, aula, dataISO()).then(function () { return API.presencas(S.sessao.uid); }).then(function (p) {
-          S.presencas = p || []; S.ui.ciFeito = aula.turma + " das " + aula.hora + " · " + nomeCurto(un) + " · " + hojeTexto().toLowerCase(); telaCheckin();
-          if (navigator.vibrate) navigator.vibrate(60);
-        }).catch(function (e) {
-          b.disabled = false; b.textContent = "Confirmar presença";
-          var er = document.getElementById("ci-erro"); if (er) { er.textContent = traduz(e); er.hidden = false; }
+      case "ci-confirmar": confirmarCheckin(b); break;
+      case "ci-escanear":
+        abrirLeitor(function (un, tok) {
+          S.ui.ciUnidade = unidade(un).id; S.ui.ciToken = { un: S.ui.ciUnidade, tok: tok };
+          if (S.ui.ciFeito) { S.ui.ciFeito = null; }
+          if (location.hash.indexOf("#checkin") !== 0) location.hash = "checkin";
+          telaCheckin();
+          if (S.ui.ciSel) confirmarCheckin(document.querySelector('[data-acao="ci-confirmar"]'));
         });
         break;
-      }
       case "ch-unidade": S.ui.chUnidade = v; S.ui.chAula = null; telaChamada(); break;
       case "ch-atualizar": carregarChamada(aulaDaChamada(), dataISO()); break;
+      case "ch-aprovar": case "ch-recusar": {
+        var idP = isNaN(+v) ? v : +v, sim = a === "ch-aprovar";
+        API.aprovar(idP, sim).then(function () { toast(sim ? "Presença aprovada." : "Pedido recusado."); carregarChamada(aulaDaChamada(), dataISO()); }).catch(function (e) { toast(traduz(e)); });
+        break;
+      }
       case "ch-remover": {
         var id = isNaN(+v) ? v : +v;
         if (S.ui.confirmarRemover !== id) { S.ui.confirmarRemover = id; carregarChamada(aulaDaChamada(), dataISO()); return; }
@@ -1186,6 +1283,11 @@
         break;
       }
       case "imprimir": window.print(); break;
+      case "qr-trocar":
+        if (S.ui.trocarQr !== v) { S.ui.trocarQr = v; telaQR(v); return; }
+        S.ui.trocarQr = null;
+        API.trocarQr(v).then(function () { toast("Código trocado. Imprima o QR novo."); telaQR(v); }).catch(function (e) { toast(traduz(e)); });
+        break;
       case "ag-agendar": {
         var unA = S.ui.agUnidade || S.perfil.academia, diaA = S.ui.agDia || (DK[new Date().getDay()] === "dom" ? "seg" : DK[new Date().getDay()]), dataA = dataDoDia(diaA);
         var aulaA = aulasDoDia(unA, diaA).filter(function (x) { return chaveAula(x) === v; })[0];
@@ -1261,7 +1363,7 @@
     }
   });
 
-  window.addEventListener("hashchange", function () { S.ui.confirmarRemover = null; render(); });
+  window.addEventListener("hashchange", function () { fecharLeitor(); S.ui.confirmarRemover = null; render(); });
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); S.ui.promptInstalar = e; var r = rota().nome; if (!S.sessao || r === "conta") render(); });
 
   /* ================= abertura ================= */
