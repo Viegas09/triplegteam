@@ -1,8 +1,8 @@
 /* Service worker do app TripleG: abre rápido e funciona com internet fraca.
    Ao mudar arquivos do app, aumente a VERSAO para os celulares baixarem a nova. */
-var VERSAO = "tg-app-1";
+var VERSAO = "tg-app-2";
 var ARQUIVOS = [
-  "./", "./index.html", "./app.css", "./app.js", "./config.js", "./manifest.webmanifest",
+  "./", "./index.html", "./app.css", "./app.js", "./config.js", "./posicoes.js", "./manifest.webmanifest",
   "./vendor/supabase.js", "./vendor/qrcode.js", "./icons/icon-192.png",
   "../js/dados.js", "../img/logo-branco.svg", "../img/favicon.svg", "../fonts/archivo-latin-wdth-normal.woff2"
 ];

@@ -77,6 +77,9 @@
     up: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
     check: '<path d="M4 12l5 5L20 6"/>',
+    play: '<rect x="3" y="4" width="18" height="16"/><path d="M10 9l5 3-5 3z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+    tri: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 21c0-3.5 3-5.5 7-5.5s7 2 7 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 15.5c2.5.5 4 2.5 4 5.5"/>'
   };
   function ico(n, size, cor) {
@@ -261,18 +264,19 @@
   function ir(r) { if (location.hash === "#" + r) render(); else location.hash = r; }
 
   /* ================= telas ================= */
-  function topo(tag, titulo, logo) {
-    return '<header class="topo"><div class="max" style="display:flex;flex-direction:column;gap:16px">' +
-      '<div class="topo-linha"><img src="../img/logo-branco.svg" alt="TripleG Team"><span class="tag">' + esc(tag) + "</span></div>" +
-      '<div class="titulo">' + bloco() + '<h1 class="h">' + titulo + "</h1></div></div></header>";
+  var FOTO_ACADEMIA = { itapecerica: "../img/hero-guilherme.jpg", juquitiba: "../img/hero-gustavo.jpg", embu: "../img/hero-giba.jpg" };
+  function topo(tag, titulo, foto) {
+    return '<header class="topo' + (foto ? " com-foto" : "") + '">' + (foto ? '<img class="topo-foto" src="' + esc(foto) + '" alt="">' : "") +
+      '<div class="max topo-dentro"><div class="topo-linha"><img src="../img/logo-branco.svg" alt="TripleG Team"><span class="tag">' + esc(tag) + "</span></div>" +
+      '<div class="titulo">' + (foto ? "" : bloco()) + '<h1 class="h">' + titulo + "</h1></div></div></header>";
   }
   function secao(titulo, corpo) {
     return '<section class="secao max"><div class="secao-titulo">' + bloco() + '<h2 class="h">' + titulo + "</h2></div>" + corpo + "</section>";
   }
   function menu(atual) {
     var itens = staff()
-      ? [["inicio", "Início", "home"], ["agenda", "Agenda", "cal"], ["chamada", "Chamada", "check"], ["alunos", "Alunos", "users"], ["conta", "Conta", "user"]]
-      : [["inicio", "Início", "home"], ["agenda", "Agenda", "cal"], ["checkin", "Check-in", "qr"], ["evolucao", "Evolução", "up"], ["conta", "Conta", "user"]];
+      ? [["inicio", "Início", "home"], ["chamada", "Chamada", "check"], ["alunos", "Alunos", "users"], ["posicoes", "Posições", "play"], ["conta", "Conta", "user"]]
+      : [["inicio", "Início", "home"], ["posicoes", "Posições", "play"], ["checkin", "Check-in", "qr"], ["evolucao", "Evolução", "up"], ["conta", "Conta", "user"]];
     return '<nav class="menu" aria-label="Menu principal">' + itens.map(function (i) {
       return '<a href="#' + i[0] + '"' + (i[0] === atual ? ' aria-current="page"' : "") + ">" + ico(i[2]) + i[1] + "</a>";
     }).join("") + "</nav>";
@@ -328,31 +332,106 @@
   }
 
   function telaInicio() {
-    var p = S.perfil, r = resumo(S.presencas, p), prox = proximaAula(p.academia);
-    var html = topo(hojeTexto(), "Oss, " + esc(primeiroNome(p.nome)));
-    html += '<section class="secao max">' +
-      '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><strong>' + esc(faixaTexto(p)) + '</strong><span class="suave" style="font-size:13px">' + (p.grau_desde ? "desde " + dataCurta(p.grau_desde) : "") + "</span></div>" +
-      faixaVisual(p) +
-      '<div style="display:flex;align-items:baseline;gap:8px;margin-top:6px"><span class="h" style="font-size:44px">' + r.desdeGrau + '</span><span class="suave">aulas desde o último grau</span></div>' +
-      '<a class="link" href="#evolucao" style="text-decoration:none">Ver minha evolução →</a></section>';
-    var feitoHoje = r.hoje.length > 0;
+    var p = S.perfil, r = resumo(S.presencas, p), prox = proximaAula(p.academia), feitoHoje = r.hoje.length > 0;
+    var d = new Date(), tag = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()] + " " + pad(d.getDate()) + "." + pad(d.getMonth() + 1);
+    var html = topo(tag, "Oss,<br>" + esc(primeiroNome(p.nome)), staff() ? "../img/familia-paulista-2026.jpg" : FOTO_ACADEMIA[p.academia]);
     if (prox) {
-      html += '<section class="cartao-preto max" style="margin-left:auto;margin-right:auto;width:calc(100% - 40px);max-width:520px">' +
-        '<span style="font-size:13px;color:#BDBDBD">Próxima aula · ' + esc(prox.quando) + " · " + esc(nomeCurto(p.academia)) + "</span>" +
-        '<h2 class="h">' + esc(prox.aula.turma) + " · " + esc(prox.aula.hora) + "</h2>" +
-        (feitoHoje ? '<p style="margin:0;font-weight:700">' + ico("check", 18, "#FFFFFF") + " Presença de hoje confirmada: " + esc(r.hoje[0].turma) + " das " + esc(r.hoje[0].hora) + "</p>" : "") +
-        (prox.hoje ? '<a class="btn" href="#checkin">' + ico("qr", 20, "#FFFFFF") + (feitoHoje ? "Marcar outra aula" : "Fazer check-in") + "</a>" : "") +
-        "</section>";
+      var acao = prox.hoje
+        ? '<a class="bloco-aula-ci" href="#checkin">' + ico(feitoHoje ? "check" : "qr", 30, "#FFFFFF") + (feitoHoje ? "Outra aula" : "Check-in") + "</a>"
+        : '<a class="bloco-aula-ci" href="#agenda">' + ico("cal", 30, "#FFFFFF") + "Agenda</a>";
+      html += '<section class="max" style="padding:0 20px"><div class="bloco-aula' + (feitoHoje ? " feito" : "") + '"><div class="bloco-aula-info">' +
+        '<span class="kicker">' + esc(prox.quando) + " · " + esc(nomeCurto(p.academia)) + "</span>" +
+        '<span class="h">' + esc(prox.aula.hora) + '</span><span class="t">' + esc(prox.aula.turma) + "</span>" +
+        (feitoHoje ? '<span style="font-size:13px;font-weight:700">' + ico("check", 14, "#FFFFFF") + " Presença de hoje: " + esc(r.hoje[0].turma) + " " + esc(r.hoje[0].hora) + "</span>" : "") +
+        "</div>" + acao + "</div></section>";
+    }
+    html += '<section class="max" style="margin-top:18px"><div class="dupla"><div><span class="h">' + r.desdeGrau + '</span><span>aulas desde o último grau</span></div>' +
+      '<div><span class="h">' + pad(r.sequencia) + "</span><span>" + (r.sequencia === 1 ? "semana seguida" : "semanas seguidas") + "</span></div></div>" +
+      '<div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">' + faixaVisual(p) +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><strong style="font-size:14px">' + esc(faixaTexto(p)) + '</strong><a class="link" href="#evolucao" style="min-height:36px;font-size:14px">Evolução →</a></div></div></section>';
+    var est = estudeHoje();
+    if (est) {
+      html += '<section class="secao max"><a class="estude" href="#video/' + esc(est.id) + '"><div class="pos-img"><img src="' + esc(est.foto) + '" alt=""><span class="play">' + ico("tri", 12, "#FFFFFF") + "</span></div>" +
+        '<div style="display:flex;flex-direction:column;gap:3px"><span class="kicker alerta">Estude hoje · ' + esc(est.dur) + '</span><strong style="font-size:17px">' + esc(est.titulo) + '</strong><span class="suave" style="font-size:13px">Prof. ' + esc(est.prof) + " · faixa " + esc(est.faixa) + "</span></div></a></section>";
     }
     html += secao("Sua semana",
-      '<div class="semana">' + r.semana.map(function (d) { return "<div><span class=\"" + (d.on ? "on " : "") + (d.hoje ? "hoje" : "") + '"></span>' + d.l + "</div>"; }).join("") + "</div>" +
-      '<p style="margin:0"><strong>' + r.nestaSemana + (r.nestaSemana === 1 ? " treino" : " treinos") + "</strong> esta semana" + (r.sequencia > 1 ? " · <strong>" + r.sequencia + " semanas</strong> seguidas" : "") + "</p>");
+      '<div class="semana">' + r.semana.map(function (x) { return "<div><span class=\"" + (x.on ? "on " : "") + (x.hoje ? "hoje" : "") + '"></span>' + x.l + "</div>"; }).join("") + "</div>" +
+      '<p style="margin:0"><strong>' + r.nestaSemana + (r.nestaSemana === 1 ? " treino" : " treinos") + "</strong> esta semana</p>" +
+      '<a class="link" href="#agenda">Agenda da semana →</a>');
     if (staff()) {
-      html += secao("Professor", '<div class="lista"><a class="item" href="#chamada" style="text-decoration:none"><div><span class="t">Chamada de hoje</span><span class="s">Quem marcou presença em cada aula</span></div><span aria-hidden="true">→</span></a>' +
-        '<a class="item" href="#alunos" style="text-decoration:none"><div><span class="t">Alunos</span><span class="s">Liberar cadastros e graduar</span></div><span aria-hidden="true">→</span></a></div>');
+      html += secao("Professor", '<div class="lista"><a class="item" href="#chamada"><div><span class="t">Chamada de hoje</span><span class="s">Quem marcou presença em cada aula</span></div><span aria-hidden="true">→</span></a>' +
+        '<a class="item" href="#alunos"><div><span class="t">Alunos</span><span class="s">Liberar cadastros e graduar</span></div><span aria-hidden="true">→</span></a></div>');
     }
     html += '<div style="height:12px"></div>';
     pagina("inicio", html);
+  }
+
+  /* ---------- posições (biblioteca) ---------- */
+  var BIB = window.TRIPLEG_POSICOES || { categorias: [], videos: [] };
+  function estudados() { try { return JSON.parse(localStorage.getItem("tg_estudados") || "[]"); } catch (e) { return []; } }
+  function marcaEstudado(id) {
+    var l = estudados(), i = l.indexOf(id);
+    if (i >= 0) l.splice(i, 1); else l.push(id);
+    try { localStorage.setItem("tg_estudados", JSON.stringify(l)); } catch (e) {}
+    return i < 0;
+  }
+  function bibliotecaAberta() { return !(SERVIDOR && BIB.exemplo); }
+  function estudeHoje() {
+    if (!bibliotecaAberta()) return null;
+    var feitos = estudados(), f = S.perfil.faixa;
+    var meus = BIB.videos.filter(function (v) { return v.faixa === f && feitos.indexOf(v.id) < 0; });
+    var resto = BIB.videos.filter(function (v) { return feitos.indexOf(v.id) < 0; });
+    return meus[0] || resto[0] || null;
+  }
+  function video(id) { for (var i = 0; i < BIB.videos.length; i++) if (BIB.videos[i].id === id) return BIB.videos[i]; return null; }
+  function linhaPos(v, n, feitos) {
+    return '<a class="pos" href="#video/' + esc(v.id) + '"><span class="h n">' + pad(n) + '</span><div class="pos-img"><img src="' + esc(v.foto) + '" alt="" loading="lazy"></div>' +
+      '<div style="display:flex;flex-direction:column;gap:2px"><span class="tt">' + esc(v.titulo) + (v.novo ? ' <span class="selo">NOVO</span>' : "") + '</span><span class="ss">Prof. ' + esc(v.prof) + " · faixa " + esc(v.faixa) + "</span></div>" +
+      '<span class="dd' + (feitos.indexOf(v.id) >= 0 ? " feito" : "") + '">' + (feitos.indexOf(v.id) >= 0 ? "✓" : esc(v.dur)) + "</span></a>";
+  }
+  function listaPos() {
+    var ui = S.ui, cat = ui.poCat || "Todas", fx = ui.poFaixa || "todas", q = (ui.poBusca || "").toLowerCase().trim(), feitos = estudados();
+    var l = BIB.videos.filter(function (v) {
+      return (cat === "Todas" || v.cat === cat) && (fx === "todas" || v.faixa === fx) &&
+        (!q || (v.titulo + " " + v.prof + " " + v.cat).toLowerCase().indexOf(q) >= 0);
+    });
+    return l.length ? l.map(function (v, i) { return linhaPos(v, i + 1, feitos); }).join("") : '<p class="vazio">Nenhuma posição encontrada.</p>';
+  }
+  function telaPosicoes() {
+    var profs = {}; BIB.videos.forEach(function (v) { profs[v.prof] = 1; });
+    var html = topo(BIB.videos.length + " vídeos · " + Object.keys(profs).length + " professores", "Posi-<br>ções", "../img/tatame-1.jpg");
+    if (!bibliotecaAberta()) {
+      html += secao("Chegando", '<p style="margin:0">A biblioteca de posições entra na fase 3: os professores gravam e sobem os vídeos pelo próprio app, organizados por faixa e por posição.</p>');
+      pagina("posicoes", html); return;
+    }
+    var ui = S.ui, cat = ui.poCat || "Todas", fx = ui.poFaixa || "todas";
+    var faixas = ["todas"]; BIB.videos.forEach(function (v) { if (faixas.indexOf(v.faixa) < 0) faixas.push(v.faixa); });
+    if (BIB.exemplo) html += '<p class="aviso-demo" style="margin:0;padding-top:8px">Vídeos de exemplo. Os de verdade chegam na fase 3.</p>';
+    html += '<section class="max" style="padding:12px 20px 0"><label class="busca">' + ico("search", 18) + '<input type="search" data-acao="po-busca" placeholder="Buscar posição ou professor" aria-label="Buscar posição" value="' + esc(ui.poBusca || "") + '"></label></section>';
+    html += '<section class="max" style="margin-top:12px"><div class="faixa-cats" role="group" aria-label="Categoria">' + ["Todas"].concat(BIB.categorias).map(function (c) {
+      return '<button type="button" data-acao="po-cat" data-v="' + esc(c) + '" aria-pressed="' + (c === cat) + '">' + esc(c) + "</button>";
+    }).join("") + '</div><div class="chips" style="padding:12px 20px 0" role="group" aria-label="Faixa">' + faixas.map(function (f) {
+      return '<button type="button" data-acao="po-faixa" data-v="' + f + '" aria-pressed="' + (f === fx) + '">' + (f === "todas" ? "" : chip(f)) + (f === "todas" ? "Todas" : nomeFaixa(f)) + "</button>";
+    }).join("") + '</div></section>';
+    html += '<section class="max" style="padding:6px 20px 0" id="po-lista">' + listaPos() + "</section>";
+    pagina("posicoes", html);
+  }
+  function telaVideo(id) {
+    var v = video(id);
+    if (!v || !bibliotecaAberta()) { location.hash = "posicoes"; return; }
+    var feito = estudados().indexOf(v.id) >= 0;
+    var mais = BIB.videos.filter(function (x) { return x.cat === v.cat && x.id !== v.id; });
+    var html = '<div class="player">' + (v.url ? '<video src="' + esc(v.url) + '" controls playsinline poster="' + esc(v.foto) + '"></video>'
+      : '<img src="' + esc(v.foto) + '" alt=""><button type="button" class="play-grande" data-acao="po-play" aria-label="Assistir">' + ico("tri", 30, "#FFFFFF") + "</button>") + "</div>";
+    html += '<section class="secao max"><a class="link" href="#posicoes" style="min-height:36px;font-size:14px">← Posições</a>' +
+      '<span class="kicker alerta">' + esc(v.cat) + " · faixa " + esc(v.faixa) + " · " + esc(v.dur) + "</span>" +
+      '<h1 class="h" style="font-size:52px">' + esc(v.titulo) + "</h1>" +
+      '<div style="display:flex;align-items:center;gap:10px">' + chip(v.faixa) + "<strong>Prof. " + esc(v.prof) + "</strong></div>" +
+      '<p style="margin:0" class="suave">' + esc(v.desc) + "</p>" +
+      '<button type="button" class="btn' + (feito ? " contorno" : "") + '" data-acao="po-estudado" data-v="' + esc(v.id) + '">' + (feito ? "✓ Estudado" : "Marcar como estudado") + "</button></section>";
+    if (mais.length) html += secao("Mais de " + esc(v.cat), '<div>' + mais.map(function (x, i) { return linhaPos(x, i + 1, estudados()); }).join("") + "</div>");
+    html += '<div style="height:12px"></div>';
+    pagina("posicoes", html);
   }
 
   function abasUnidades(sel, acao) {
@@ -367,7 +446,7 @@
     var dks = ["seg", "ter", "qua", "qui", "sex", "sab"], dls = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
     var aulas = aulasDoDia(un, dia), u = unidade(un);
     var pend = u.aulas.filter(function (a) { return a.pendente; }).map(function (a) { return a.turma; });
-    var html = topo("Turmas da semana", "Agenda");
+    var html = topo("Turmas da semana", "Agenda", "../img/triptico-respeito.jpg");
     html += '<section class="secao max">' + abasUnidades(un, "ag-unidade") +
       '<div class="dias">' + dks.map(function (k, i) { return '<button type="button" data-acao="ag-dia" data-v="' + k + '" aria-pressed="' + (k === dia) + '">' + dls[i] + "</button>"; }).join("") + "</div>" +
       '<span class="suave" style="font-size:14px">' + esc(u.endereco) + "</span></section>";
@@ -385,7 +464,7 @@
     S.presencas.forEach(function (p) { if (p.data === hojeISO && p.academia === un) feitas[chaveAula({ turma: p.turma, hora: p.hora })] = true; });
     var abertas = lista.filter(function (a) { return (!SERVIDOR || janelaAberta(a)) && !feitas[chaveAula(a)]; });
     if (!ui.ciSel || !lista.some(function (a) { return chaveAula(a) === ui.ciSel; })) ui.ciSel = abertas.length ? chaveAula(abertas[0]) : null;
-    var html = topo(nomeCurto(un) + " · hoje", "Check-in");
+    var html = topo(nomeCurto(un) + " · hoje", "Check-<br>in", "../img/tatame-3.jpg");
     if (ui.ciFeito) {
       var r = resumo(S.presencas, S.perfil);
       html += '<section class="secao max"><div class="cartao-vermelho">' + ico("check", 40, "#FFFFFF") +
@@ -416,7 +495,7 @@
   function telaEvolucao() {
     var p = S.perfil, r = resumo(S.presencas, p);
     var idx = ADULTO.indexOf(p.faixa);
-    var html = topo(esc(p.nome) + (p.created_at ? " · aluno desde " + dataCurta(p.created_at).slice(3) : ""), "Sua evolução");
+    var html = topo(p.nome + (p.created_at ? " · desde " + dataCurta(p.created_at).slice(3) : ""), "Evo-<br>lução", "../img/triptico-disciplina.jpg");
     html += '<section class="secao max">' + faixaVisual(p) + '<h2 class="h" style="font-size:34px">' + esc(faixaTexto(p)) + "</h2>";
     if (idx >= 0) {
       html += '<div class="caminho">' + ADULTO.map(function (f, i) {
@@ -574,8 +653,8 @@
 
   /* ---------- entrada, cadastro, senha ---------- */
   function entradaHTML(titulo, corpo) {
-    return '<div class="entrada">' + (SERVIDOR ? "" : avisoDemo()) + '<div class="entrada-topo max"><img src="../img/logo-branco.svg" alt="TripleG Team">' +
-      '<span class="bloco" aria-hidden="true" style="color:#fff"><i></i><b></b><i></i></span><h1 class="h">' + titulo + '</h1></div><div class="entrada-corpo"><div class="max">' + corpo + "</div></div></div>";
+    return '<div class="entrada">' + (SERVIDOR ? "" : avisoDemo()) + '<div class="entrada-topo"><img class="topo-foto" src="../img/hero-guilherme.jpg" alt=""><img class="logo" src="../img/logo-branco.svg" alt="TripleG Team">' +
+      '<div class="max" style="display:flex;flex-direction:column;gap:12px"><h1 class="h">' + titulo + '</h1></div></div><div class="entrada-corpo"><div class="max">' + corpo + "</div></div></div>";
   }
   function telaEntrar() {
     var demo = SERVIDOR ? "" : '<p class="suave" style="font-size:14px;margin:0">Para testar: <strong>lucas@tripleg.demo</strong> (aluno) ou <strong>giba@tripleg.demo</strong> (professor), senha <strong>tripleg</strong>. Ou crie uma conta.</p>';
@@ -642,6 +721,8 @@
     if (!staff() && (nome === "chamada" || nome === "alunos" || nome === "qr")) nome = "inicio";
     switch (nome) {
       case "agenda": telaAgenda(); break;
+      case "posicoes": telaPosicoes(); break;
+      case "video": telaVideo(r.arg); break;
       case "checkin": telaCheckin(r.arg); break;
       case "evolucao": telaEvolucao(); break;
       case "conta": telaConta(); break;
@@ -700,6 +781,13 @@
     }
   });
 
+  $app.addEventListener("input", function (ev) {
+    if (ev.target.getAttribute("data-acao") === "po-busca") {
+      S.ui.poBusca = ev.target.value;
+      var alvo = document.getElementById("po-lista"); if (alvo) alvo.innerHTML = listaPos();
+    }
+  });
+
   $app.addEventListener("change", function (ev) {
     var a = ev.target.getAttribute("data-acao");
     if (a === "ch-aula") { S.ui.chAula = ev.target.value; telaChamada(); }
@@ -712,6 +800,10 @@
     var a = b.getAttribute("data-acao"), v = b.getAttribute("data-v");
     switch (a) {
       case "ag-unidade": S.ui.agUnidade = v; telaAgenda(); break;
+      case "po-cat": S.ui.poCat = v; telaPosicoes(); break;
+      case "po-faixa": S.ui.poFaixa = v; telaPosicoes(); break;
+      case "po-estudado": { var marcou = marcaEstudado(v); toast(marcou ? "Marcado como estudado. Oss!" : "Desmarcado."); telaVideo(v); break; }
+      case "po-play": toast("Vídeo de exemplo: o vídeo de verdade entra aqui na fase 3."); break;
       case "ag-dia": S.ui.agDia = v; telaAgenda(); break;
       case "ci-unidade": S.ui.ciUnidade = v; S.ui.ciSel = null; telaCheckin(); break;
       case "ci-sel": S.ui.ciSel = v; telaCheckin(); break;
