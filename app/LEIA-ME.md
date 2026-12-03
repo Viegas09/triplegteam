@@ -15,7 +15,7 @@ Fica em `https://triplegteam.vercel.app/app/`, no mesmo projeto do site. Os hor�
 - **Metas de graduação:** o professor define a meta padrão de aulas por faixa e grau (tela Metas) e pode dar uma meta própria a cada aluno (tela Alunos). O aluno vê quantas faltam e a porcentagem.
 - **Ranking** de check-ins do mês e do ano, geral ou por academia.
 - **Cronômetro** de rola com rounds, descanso e apito.
-- **Agenda:** o aluno agenda a aula; o professor vê na chamada quem agendou e ainda não chegou.
+- **Agenda:** o aluno agenda a aula e vê quem mais vai treinar naquele horário (nome e faixa); o professor vê na chamada quem agendou e ainda não chegou.
 - **Mensalidades:** o professor gera as do mês, dá baixa e cobra pelo WhatsApp; o aluno vê e paga por Pix copia e cola (preencha a chave Pix em `config.js`).
 - **Avisos** para todas as academias ou só uma, com contador de novos no início.
 - **Posições:** biblioteca de vídeos (por enquanto com exemplos).

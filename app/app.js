@@ -206,6 +206,19 @@
         db.config = { metas: metas, mensalidade: { valor: 150, dia: 10 } }; mudou = true;
       }
       if (!db.agendamentos) { db.agendamentos = []; mudou = true; }
+      if (!db.agSemente) {
+        db.agSemente = true; mudou = true;
+        db.profiles.forEach(function (p, k) {
+          if (p.status !== "ativo" || p.papel !== "aluno" || p.id === "aluno-lucas") return;
+          for (var d = 0; d < 7; d++) {
+            var dia = new Date(hoje); dia.setDate(dia.getDate() + d);
+            var aulas = aulasDoDia(p.academia, DK[dia.getDay()]);
+            if (!aulas.length || (d + k) % 3 === 0) continue;
+            var a = aulas[(k + d) % aulas.length];
+            db.agendamentos.push({ id: db.seq++, aluno_id: p.id, academia: p.academia, turma: a.turma, hora: a.hora, data: dataISO(dia) });
+          }
+        });
+      }
       if (!db.avisos) {
         db.avisos = [
           { id: db.seq++, titulo: "Sábado tem aula grátis para crianças", texto: "Traga um filho, sobrinho ou vizinho para conhecer o jiu-jitsu.", academia: null, created_at: new Date(hoje - 2 * 864e5).toISOString() },
@@ -307,6 +320,7 @@
       meusAgendamentos: function (uid) { return sbx.from("agendamentos").select("*").eq("aluno_id", uid).gte("data", dataISO()).then(ok); },
       agendar: function (uid, a, data) { return sbx.from("agendamentos").insert({ aluno_id: uid, academia: a.unidade, turma: a.turma, hora: a.hora, data: data }).then(ok); },
       desagendar: function (uid, a, data) { return sbx.from("agendamentos").delete().eq("aluno_id", uid).eq("academia", a.unidade).eq("turma", a.turma).eq("hora", a.hora).eq("data", data).then(ok); },
+      quemVaiDia: function (un, data) { return sbx.rpc("quem_vai", { p_academia: un, p_data: data }).then(ok); },
       agendados: function (a, data) {
         return sbx.from("agendamentos").select("aluno_id, aluno:profiles!agendamentos_aluno_id_fkey(nome, faixa)").eq("academia", a.unidade).eq("turma", a.turma).eq("hora", a.hora).eq("data", data).then(ok)
           .then(function (r) { return r.map(function (x) { return { aluno_id: x.aluno_id, nome: x.aluno ? x.aluno.nome : "", faixa: x.aluno ? x.aluno.faixa : "branca" }; }); });
@@ -339,6 +353,11 @@
         var db = carregar();
         db.agendamentos = db.agendamentos.filter(function (x) { return !(x.aluno_id === uid && x.data === data && x.turma === a.turma && x.hora === a.hora && x.academia === a.unidade); });
         guardar(db); return espera(true);
+      },
+      quemVaiDia: function (un, data) {
+        var db = carregar();
+        return espera(db.agendamentos.filter(function (x) { return x.academia === un && x.data === data; })
+          .map(function (x) { var p = acha(db, x.aluno_id) || {}; return { turma: x.turma, hora: x.hora, aluno_id: x.aluno_id, nome: p.nome || "", faixa: p.faixa || "branca", grau: p.grau || 0 }; }));
       },
       agendados: function (a, data) {
         var db = carregar();
@@ -618,7 +637,8 @@
   function telaAgenda() {
     var ui = S.ui, un = ui.agUnidade || S.perfil.academia, hoje = DK[new Date().getDay()];
     var dia = ui.agDia || (hoje === "dom" ? "seg" : hoje);
-    var dks = ["seg", "ter", "qua", "qui", "sex", "sab"], dls = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+    var NOMES = { seg: "Seg", ter: "Ter", qua: "Qua", qui: "Qui", sex: "Sex", sab: "Sáb" };
+    var dks = ["seg", "ter", "qua", "qui", "sex", "sab"].sort(function (x, y) { return dataDoDia(x) < dataDoDia(y) ? -1 : 1; }), dls = dks.map(function (k) { return NOMES[k]; });
     var data = dataDoDia(dia), aulas = aulasDoDia(un, dia), u = unidade(un);
     var pend = u.aulas.filter(function (a) { return a.pendente; }).map(function (a) { return a.turma; });
     var html = topo("Agende e não perca vaga", "Agenda", "/img/triptico-respeito.jpg");
@@ -635,12 +655,33 @@
         var passou = ehHoje && minutos(a.hora) < agora, ag = agendado(a, data), k = esc(chaveAula(a));
         var botao = passou ? '<span class="suave" style="font-size:13px">encerrada</span>'
           : '<button type="button" class="mini' + (ag ? " vermelho" : "") + '" data-acao="ag-agendar" data-v="' + k + '">' + (ag ? "Agendado ✓" : "Agendar") + "</button>";
-        return '<div class="aula" style="grid-template-columns:92px minmax(0,1fr) auto"><span class="h">' + esc(a.hora) + '</span><div style="display:flex;flex-direction:column;gap:2px"><strong>' + esc(a.turma) + '</strong><span class="suave" style="font-size:14px">até ' + esc(a.fim) + "</span></div>" + botao + "</div>";
+        return '<div class="aula" style="grid-template-columns:92px minmax(0,1fr) auto"><span class="h">' + esc(a.hora) + '</span><div style="display:flex;flex-direction:column;gap:2px"><strong>' + esc(a.turma) + '</strong><span class="suave" style="font-size:14px">até ' + esc(a.fim) + "</span></div>" + botao +
+          '<div class="quem" data-quem="' + k + '" style="grid-column:1 / -1"></div></div>';
       }).join("")
         : '<p class="vazio">' + (pend.length && !u.aulas.some(function (a) { return !a.pendente; }) ? "Os horários desta academia entram aqui assim que forem confirmados." : "Sem aulas neste dia.") + "</p>") +
       "</div>" + (pend.length ? '<p class="suave" style="font-size:14px;margin:4px 0 0">A confirmar: ' + esc(pend.join(", ")) + ".</p>" : "") +
       '<p class="suave" style="font-size:13px;margin:6px 0 0">Agendar avisa o professor que você vai. A presença continua sendo o check-in na hora da aula.</p></section>';
-    pagina(staff() ? "inicio" : "inicio", html);
+    pagina("inicio", html);
+    if (aulas.length) carregarQuemVai(un, data);
+  }
+  function carregarQuemVai(un, data) {
+    API.quemVaiDia(un, data).then(function (rows) {
+      var por = {};
+      rows.forEach(function (r) { var k = r.turma + "|" + r.hora; (por[k] = por[k] || []).push(r); });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-quem]"), function (el) {
+        var k = el.getAttribute("data-quem"), l = (por[k] || []).slice().sort(function (a, b) { return a.aluno_id === S.sessao.uid ? -1 : b.aluno_id === S.sessao.uid ? 1 : a.nome.localeCompare(b.nome); });
+        if (!l.length) { el.innerHTML = ""; return; }
+        var eu = l.some(function (x) { return x.aluno_id === S.sessao.uid; }), aberto = eu || S.ui.quemAberto === k;
+        var rotulo = l.length === 1 ? "1 vai treinar" : l.length + " vão treinar";
+        if (!aberto) {
+          el.innerHTML = '<button type="button" class="quem-resumo" data-acao="quem-abrir" data-v="' + esc(k) + '"><span class="quem-bolas">' + l.slice(0, 4).map(function (x) { return '<span style="background:' + corFaixa(x.faixa) + '"' + (x.faixa === "branca" ? ' class="b"' : "") + ">" + esc((x.nome || "?").charAt(0)) + "</span>"; }).join("") + "</span>" + rotulo + " · ver quem</button>";
+        } else {
+          el.innerHTML = '<div class="quem-lista"><span class="kicker alerta">' + rotulo + "</span>" + l.map(function (x) {
+            return '<span class="quem-pessoa">' + chip(x.faixa) + "<span>" + (x.aluno_id === S.sessao.uid ? "<strong>Você</strong>" : esc(x.nome)) + '</span><span class="suave">' + esc(nomeFaixa(x.faixa).toLowerCase()) + (x.grau ? " " + x.grau + "º" : "") + "</span></span>";
+          }).join("") + "</div>";
+        }
+      });
+    }).catch(function () {});
   }
 
   function tokenDe(un) { return S.ui.ciToken && S.ui.ciToken.un === un ? S.ui.ciToken.tok : null; }
@@ -1293,10 +1334,11 @@
         var aulaA = aulasDoDia(unA, diaA).filter(function (x) { return chaveAula(x) === v; })[0];
         if (!aulaA) return;
         (agendado(aulaA, dataA) ? API.desagendar(S.sessao.uid, aulaA, dataA) : API.agendar(S.sessao.uid, aulaA, dataA))
-          .then(function () { return API.meusAgendamentos(S.sessao.uid); }).then(function (l) { S.agend = l; telaAgenda(); }).catch(function (e) { toast(traduz(e)); });
+          .then(function () { return API.meusAgendamentos(S.sessao.uid); }).then(function (l) { var antes = agendado(aulaA, dataA); S.agend = l; if (!antes && agendado(aulaA, dataA)) { S.ui.quemAberto = chaveAula(aulaA); toast("Agendado. Veja quem vai com você."); } telaAgenda(); }).catch(function (e) { toast(traduz(e)); });
         break;
       }
       case "rk-per": S.ui.rkPer = v; telaRanking(); break;
+      case "quem-abrir": S.ui.quemAberto = v; telaAgenda(); break;
       case "rk-un": S.ui.rkUn = v; telaRanking(); break;
       case "tm-luta": if (!TM.rodando) { TM.luta = +v; TM.fase = "pronto"; TM.round = 1; TM.resta = TM.luta; } telaCronometro(); break;
       case "tm-desc": TM.descanso = +v; telaCronometro(); break;

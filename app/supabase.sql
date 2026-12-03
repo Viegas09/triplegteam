@@ -329,6 +329,19 @@ grant execute on function public.fazer_checkin(text, text, text, text), public.a
   public.token_qr(text), public.trocar_token_qr(text) to authenticated;
 
 -- =========================================================
+-- 10. QUEM VAI AO TREINO (agenda): só nome, faixa e grau, para alunos ativos
+-- =========================================================
+create or replace function public.quem_vai(p_academia text, p_data date)
+returns table (turma text, hora text, aluno_id uuid, nome text, faixa text, grau int)
+language sql stable security definer set search_path = public as $$
+  select a.turma, a.hora, p.id, p.nome, p.faixa, p.grau
+  from agendamentos a join profiles p on p.id = a.aluno_id
+  where public.is_ativo() and a.academia = p_academia and a.data = p_data and p.status = 'ativo'
+  order by a.hora, p.nome;
+$$;
+grant execute on function public.quem_vai(text, date) to authenticated;
+
+-- =========================================================
 -- 7. PRIMEIRO ADMINISTRADOR (rode depois que o Giba criar a conta no app)
 -- Troque o e-mail e rode só estas duas linhas:
 --
